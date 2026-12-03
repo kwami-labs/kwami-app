@@ -17,6 +17,7 @@ import { useAvatarStore } from '@/stores/avatar';
 import { useBlobXyzStore } from '@/stores/avatar.blob-xyz';
 import { useBlackHoleStore } from '@/stores/avatar.black-hole';
 import { useParticlesFaceStore } from '@/stores/avatar.particles-face';
+import { useElevenStore } from '@/stores/avatar.eleven';
 import {
   useSceneStore,
   type GradientStop,
@@ -32,6 +33,7 @@ const avatarStore = useAvatarStore();
 const blobStore = useBlobXyzStore();
 const blackHoleStore = useBlackHoleStore();
 const particlesFaceStore = useParticlesFaceStore();
+const elevenStore = useElevenStore();
 
 // Re-export types for backwards compatibility
 export type { GradientStop, GradientOrb };
@@ -159,6 +161,9 @@ function getAvatarColors(): string[] {
     ]
       .map(normalizeColorToHex)
       .filter((c): c is string => Boolean(c));
+  }
+  if (type === 'eleven') {
+    return [...elevenStore.state.colors];
   }
   if (type === 'particles-face') {
     return [particlesFaceStore.state.color, particlesFaceStore.state.secondaryColor]

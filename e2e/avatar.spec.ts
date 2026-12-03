@@ -36,6 +36,26 @@ test.describe('avatar', () => {
     expect(errors).toEqual([]);
   });
 
+  test('switches to Eleven, the ElevenLabs orb, and draws it', async ({ app: page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+
+    await gotoApp(page);
+    await expect(page.locator('.control-bar-container')).toBeVisible(READY);
+    await expect.poll(() => page.evaluate(() => Boolean(window.kwami)), READY).toBe(true);
+
+    await page.locator('body').press('e');
+    await expect
+      .poll(() => page.evaluate(() => window.kwami?.avatar.getRendererType()))
+      .toBe('eleven');
+    await expect
+      .poll(() => page.evaluate(() => Boolean(window.kwami?.avatar.getEleven())))
+      .toBe(true);
+
+    await expect(page.getByTestId('avatar-unavailable')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
   test('says why when the browser gives no WebGL, and the app still works', async ({
     app: page,
   }) => {

@@ -37,6 +37,7 @@ import { useBlackHoleSync } from '@/composables/avatar/sync/useBlackHoleSync';
 import { useParticlesFaceSync } from '@/composables/avatar/sync/useParticlesFaceSync';
 import { useEyeIrisSync } from '@/composables/avatar/sync/useEyeIrisSync';
 import { useJarvisSync } from '@/composables/avatar/sync/useJarvisSync';
+import { useElevenSync } from '@/composables/avatar/sync/useElevenSync';
 import { useJarvisSignals } from '@/composables/avatar/useJarvisSignals';
 import { useBrainSync } from '@/composables/useBrainSync';
 import { randomizeAvatarPanel } from '@/composables/avatar/randomizeAvatarPanel';
@@ -236,6 +237,10 @@ const { applyToKwami: applyJarvisToKwami } = useJarvisSync({
   kwami,
   getJarvis: () => kwami.value?.avatar.getJarvis() ?? undefined,
 });
+const { applyToKwami: applyElevenToKwami } = useElevenSync({
+  kwami,
+  getEleven: () => kwami.value?.avatar.getEleven() ?? undefined,
+});
 // The HUD acknowledges what the session does: link, messages, tool calls, failures, balance.
 const { syncStatus: syncJarvisStatus } = useJarvisSignals(
   () => kwami.value?.avatar.getJarvis() ?? undefined,
@@ -283,6 +288,7 @@ function onRandomizeAvatarPanel() {
     applyParticles: applyParticlesFaceToKwami,
     applyEyeIris: applyEyeIrisToKwami,
     applyJarvis: applyJarvisToKwami,
+    applyEleven: applyElevenToKwami,
   });
   window.dispatchEvent(new CustomEvent('kwami:randomized'));
 }
@@ -331,6 +337,9 @@ function applySavedAvatarState() {
     case 'jarvis':
       applyJarvisToKwami();
       syncJarvisStatus();
+      break;
+    case 'eleven':
+      applyElevenToKwami();
       break;
   }
 
@@ -408,7 +417,7 @@ function initializeKwami() {
   // Console info
   console.log('🎮 Kwami App (🫧 blob renderer)');
   console.log('Shortcuts: R=randomize, L=listening, T=thinking, I=idle, P=toggle panel');
-  console.log('Renderer: B=blob, H=black-hole, J=jarvis');
+  console.log('Renderer: B=blob, H=black-hole, J=jarvis, E=eleven');
   console.log('Access kwami via window.kwami in console');
 }
 
@@ -493,6 +502,12 @@ function onGlobalKeydown(e: KeyboardEvent) {
       switchRenderer('jarvis');
       applyJarvisToKwami();
       syncJarvisStatus();
+      avatarStore.saveSettings();
+      break;
+    case 'e':
+      avatarStore.setRendererType('eleven');
+      switchRenderer('eleven');
+      applyElevenToKwami();
       avatarStore.saveSettings();
       break;
     case 'r':
