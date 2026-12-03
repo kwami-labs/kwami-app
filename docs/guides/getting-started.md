@@ -47,7 +47,7 @@ You cannot have a useful voice session without a reachable API (`POST /token`) a
 
 ## Local Kwami SDK
 
-This app depends on the `kwami` package, vendored as `vendor/kwami-2.2.1-dev.4.tgz`. To develop against a sibling checkout:
+This app depends on the `kwami` package, vendored as `vendor/kwami-2.4.0.tgz`. To develop against a sibling checkout:
 
 ```bash
 cd ../kwami
