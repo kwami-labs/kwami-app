@@ -9,6 +9,7 @@ import { useBlobXyzStore } from '@/stores/avatar.blob-xyz';
 import { useBlackHoleStore } from '@/stores/avatar.black-hole';
 import { useEyeIrisStore } from '@/stores/avatar.eye-iris';
 import { useJarvisStore } from '@/stores/avatar.jarvis';
+import { useElevenStore } from '@/stores/avatar.eleven';
 import BasePanel from '@/components/ui/BasePanel.vue';
 import PanelSection from '@/components/ui/PanelSection.vue';
 import { panelIcons } from '@/constants/panel-icons';
@@ -16,6 +17,7 @@ import BlobXyzSettings from './BlobXyzSettings.vue';
 import BlackHoleSettings from './BlackHoleSettings.vue';
 import EyeIrisSettings from './EyeIrisSettings.vue';
 import JarvisSettings from './JarvisSettings.vue';
+import ElevenSettings from './ElevenSettings.vue';
 import ParticlesFaceSettings from './ParticlesFaceSettings.vue';
 
 // Sync composables
@@ -23,6 +25,7 @@ import { useBlobXyzSync } from '@/composables/avatar/sync/useBlobXyzSync';
 import { useBlackHoleSync } from '@/composables/avatar/sync/useBlackHoleSync';
 import { useEyeIrisSync } from '@/composables/avatar/sync/useEyeIrisSync';
 import { useJarvisSync } from '@/composables/avatar/sync/useJarvisSync';
+import { useElevenSync } from '@/composables/avatar/sync/useElevenSync';
 import { useParticlesFaceSync } from '@/composables/avatar/sync/useParticlesFaceSync';
 import { randomizeAvatarPanel } from '@/composables/avatar/randomizeAvatarPanel';
 import { useWorkspaceStore } from '@/stores/workspace';
@@ -39,10 +42,17 @@ const blobStore = useBlobXyzStore();
 const blackHoleStore = useBlackHoleStore();
 const eyeIrisStore = useEyeIrisStore();
 const jarvisStore = useJarvisStore();
+const elevenStore = useElevenStore();
 
 // Use store state
-const { rendererType, blobXyzPresets, blackHolePresets, eyeIrisPresets, jarvisPresets } =
-  storeToRefs(avatarStore);
+const {
+  rendererType,
+  blobXyzPresets,
+  blackHolePresets,
+  eyeIrisPresets,
+  jarvisPresets,
+  elevenPresets,
+} = storeToRefs(avatarStore);
 
 // =====================================================
 // HELPERS
@@ -62,6 +72,9 @@ function getParticlesFace() {
 }
 function getJarvis() {
   return kwami.value?.avatar.getJarvis() ?? undefined;
+}
+function getEleven() {
+  return kwami.value?.avatar.getEleven() ?? undefined;
 }
 
 // =====================================================
@@ -93,6 +106,11 @@ const { syncFromKwami: syncJarvisFromKwami, applyToKwami: applyJarvisToKwami } =
   getJarvis,
   registerWatchers: false,
 });
+const { syncFromKwami: syncElevenFromKwami, applyToKwami: applyElevenToKwami } = useElevenSync({
+  kwami,
+  getEleven,
+  registerWatchers: false,
+});
 const { syncFromKwami: syncParticlesFromKwami, applyToKwami: applyParticlesToKwami } =
   useParticlesFaceSync({
     kwami,
@@ -114,6 +132,8 @@ const currentPresets = computed(() => {
       return eyeIrisPresets.value;
     case 'jarvis':
       return jarvisPresets.value;
+    case 'eleven':
+      return elevenPresets.value;
     default:
       // No presets for this renderer. Returning blob's would show the wrong
       // grid, and clicking one sets preset.renderer — silently switching the
@@ -133,6 +153,7 @@ function syncFromKwami() {
   syncBlackHoleFromKwami();
   syncEyeIrisFromKwami();
   syncJarvisFromKwami();
+  syncElevenFromKwami();
   syncParticlesFromKwami();
 
   avatarStore.setRendererType(kwamiRendererType.value as RendererType);
@@ -152,6 +173,9 @@ function applyCurrentRendererToKwami(type: string) {
       break;
     case 'jarvis':
       applyJarvisToKwami();
+      break;
+    case 'eleven':
+      applyElevenToKwami();
       break;
     case 'particles-face':
       applyParticlesToKwami();
@@ -219,6 +243,12 @@ watch(
   { deep: true },
 );
 
+watch(
+  () => elevenStore.state,
+  () => avatarStore.saveSettings(),
+  { deep: true },
+);
+
 // Save renderer type changes
 watch(rendererType, () => avatarStore.saveSettings());
 
@@ -239,6 +269,7 @@ function handleRandomize() {
     applyParticles: applyParticlesToKwami,
     applyEyeIris: applyEyeIrisToKwami,
     applyJarvis: applyJarvisToKwami,
+    applyEleven: applyElevenToKwami,
   });
   window.dispatchEvent(new CustomEvent('kwami:randomized'));
 }
@@ -286,6 +317,9 @@ function handleApplyPreset(presetId: string) {
         break;
       case 'jarvis':
         applyJarvisToKwami();
+        break;
+      case 'eleven':
+        applyElevenToKwami();
         break;
     }
   }
@@ -518,6 +552,20 @@ onUnmounted(() => {
             <span class="renderer-desc">{{ t('avatar.rendererJarvisDesc') }}</span>
           </div>
         </label>
+        <label class="renderer-option" :class="{ active: rendererType === 'eleven' }">
+          <input
+            type="radio"
+            name="renderer"
+            value="eleven"
+            :checked="rendererType === 'eleven'"
+            @change="handleSwitchRenderer('eleven')"
+          />
+          <iconify-icon icon="ph:circle-half-duotone" class="renderer-icon"></iconify-icon>
+          <div class="renderer-content">
+            <span class="renderer-label">{{ t('avatar.rendererEleven') }}</span>
+            <span class="renderer-desc">{{ t('avatar.rendererElevenDesc') }}</span>
+          </div>
+        </label>
         <label class="renderer-option" :class="{ active: rendererType === 'particles-face' }">
           <input
             type="radio"
@@ -575,6 +623,7 @@ onUnmounted(() => {
     <BlackHoleSettings v-if="rendererType === 'black-hole'" />
     <EyeIrisSettings v-if="rendererType === 'eye-iris'" />
     <JarvisSettings v-if="rendererType === 'jarvis'" />
+    <ElevenSettings v-if="rendererType === 'eleven'" />
     <ParticlesFaceSettings v-if="rendererType === 'particles-face'" />
   </BasePanel>
 </template>

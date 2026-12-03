@@ -6,6 +6,7 @@ import {
   getBlackHolePresets,
   getEyeIrisPresets,
   getJarvisPresets,
+  getElevenPresets,
   getPresetById,
   type AvatarPreset,
 } from '@/presets/avatar/avatar-presets';
@@ -14,6 +15,7 @@ import { useBlackHoleStore } from './avatar.black-hole';
 import { useParticlesFaceStore } from './avatar.particles-face';
 import { useEyeIrisStore } from './avatar.eye-iris';
 import { useJarvisStore } from './avatar.jarvis';
+import { useElevenStore } from './avatar.eleven';
 import type { AvatarRendererType } from 'kwami';
 
 // Re-export AvatarPreset for backwards compatibility
@@ -328,6 +330,7 @@ export const useAvatarStore = defineStore('avatar', () => {
   const blackHolePresets = computed(() => getBlackHolePresets());
   const eyeIrisPresets = computed(() => getEyeIrisPresets());
   const jarvisPresets = computed(() => getJarvisPresets());
+  const elevenPresets = computed(() => getElevenPresets());
 
   // Actions
   function setRendererType(type: RendererType) {
@@ -370,6 +373,8 @@ export const useAvatarStore = defineStore('avatar', () => {
       useEyeIrisStore().resetAll();
     } else if (rendererType.value === 'jarvis') {
       useJarvisStore().resetAll();
+    } else if (rendererType.value === 'eleven') {
+      useElevenStore().resetAll();
     }
   }
 
@@ -395,6 +400,8 @@ export const useAvatarStore = defineStore('avatar', () => {
       );
     } else if (preset.renderer === 'jarvis' && preset.jarvis) {
       useJarvisStore().importState(preset.jarvis);
+    } else if (preset.renderer === 'eleven' && preset.eleven) {
+      useElevenStore().importState(preset.eleven);
     }
 
     return true;
@@ -483,6 +490,7 @@ export const useAvatarStore = defineStore('avatar', () => {
       particlesFace: pfStore.exportState(),
       eyeIris: eyeIrisStore.exportState(),
       jarvis: jarvisStore.exportState(),
+      eleven: useElevenStore().exportState(),
     };
   }
 
@@ -493,6 +501,7 @@ export const useAvatarStore = defineStore('avatar', () => {
     particlesFace?: unknown;
     eyeIris?: unknown;
     jarvis?: unknown;
+    eleven?: unknown;
   }) {
     if (!settings) return;
     isLoading.value = true;
@@ -519,6 +528,10 @@ export const useAvatarStore = defineStore('avatar', () => {
       if (settings.jarvis)
         useJarvisStore().importState(
           settings.jarvis as Parameters<ReturnType<typeof useJarvisStore>['importState']>[0],
+        );
+      if (settings.eleven)
+        useElevenStore().importState(
+          settings.eleven as Parameters<ReturnType<typeof useElevenStore>['importState']>[0],
         );
     } catch (e) {
       console.warn('Failed to apply avatar snapshot:', e);
@@ -568,6 +581,7 @@ export const useAvatarStore = defineStore('avatar', () => {
     blackHolePresets,
     eyeIrisPresets,
     jarvisPresets,
+    elevenPresets,
     // Actions
     setRendererType,
     setActiveState,

@@ -10,7 +10,13 @@ import type { BlobXyzState } from '../../stores/avatar.blob-xyz';
 import type { BlackHoleState } from '../../stores/avatar.black-hole';
 import type { EyeIrisState } from '../../stores/avatar.eye-iris';
 import type { JarvisState } from '../../stores/avatar.jarvis';
-import { getJarvisPalette, type JarvisPalettePreset } from 'kwami';
+import type { ElevenState } from '../../stores/avatar.eleven';
+import {
+  elevenPalettePresets,
+  getJarvisPalette,
+  type ElevenPalettePreset,
+  type JarvisPalettePreset,
+} from 'kwami';
 import { blobPresetsData, type BlobXyzPreset } from './blob-xyz-presets';
 import { blackHolePresetsData, type BlackHolePreset } from './black-hole-presets';
 import { eyeIrisPresetsData, type EyeIrisPreset } from './eye-iris-presets';
@@ -35,6 +41,7 @@ export interface AvatarPreset {
   blackHole?: Partial<BlackHoleState>;
   eyeIris?: Partial<EyeIrisState>;
   jarvis?: Partial<JarvisState>;
+  eleven?: Partial<ElevenState>;
 }
 
 // Convert specific presets to unified format
@@ -127,12 +134,35 @@ function toJarvisAvatarPreset(preset: (typeof JARVIS_PRESETS)[number]): AvatarPr
   };
 }
 
+/** Eleven's presets are its palettes. */
+const ELEVEN_ICONS: Record<ElevenPalettePreset, string> = {
+  eleven: 'ph:circle-half-duotone',
+  sand: 'ph:sun-horizon-duotone',
+  silver: 'ph:moon-duotone',
+  ocean: 'ph:waves-duotone',
+  sunset: 'ph:sun-duotone',
+  mint: 'ph:leaf-duotone',
+  violet: 'ph:sparkle-duotone',
+  rose: 'ph:flower-duotone',
+};
+
+function toElevenAvatarPreset(id: ElevenPalettePreset): AvatarPreset {
+  return {
+    id: `eleven-${id}`,
+    name: id === 'eleven' ? 'Eleven' : id[0]!.toUpperCase() + id.slice(1),
+    icon: ELEVEN_ICONS[id],
+    renderer: 'eleven',
+    eleven: { palettePreset: id, colors: [...elevenPalettePresets[id]] },
+  };
+}
+
 // Combine all presets into a unified array
 const _avatarPresetsData: AvatarPreset[] = [
   ...blobPresetsData.map(toBlobAvatarPreset),
   ...blackHolePresetsData.map(toBlackHoleAvatarPreset),
   ...eyeIrisPresetsData.map(toEyeIrisAvatarPreset),
   ...JARVIS_PRESETS.map(toJarvisAvatarPreset),
+  ...(Object.keys(elevenPalettePresets) as ElevenPalettePreset[]).map(toElevenAvatarPreset),
 ];
 
 // Persist reactive ref across HMR updates using import.meta.hot.data
@@ -184,4 +214,8 @@ export function getEyeIrisPresets(): AvatarPreset[] {
 
 export function getJarvisPresets(): AvatarPreset[] {
   return avatarPresetsRef.value.filter((p) => p.renderer === 'jarvis');
+}
+
+export function getElevenPresets(): AvatarPreset[] {
+  return avatarPresetsRef.value.filter((p) => p.renderer === 'eleven');
 }

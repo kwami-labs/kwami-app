@@ -4,6 +4,7 @@ import { useBlackHoleStore } from '@/stores/avatar.black-hole';
 import { useParticlesFaceStore } from '@/stores/avatar.particles-face';
 import { useEyeIrisStore } from '@/stores/avatar.eye-iris';
 import { useJarvisStore } from '@/stores/avatar.jarvis';
+import { useElevenStore } from '@/stores/avatar.eleven';
 
 export interface RandomizeAvatarPanelDeps {
   applyBlob: () => void;
@@ -11,6 +12,7 @@ export interface RandomizeAvatarPanelDeps {
   applyParticles: () => void;
   applyEyeIris: () => void;
   applyJarvis?: () => void;
+  applyEleven?: () => void;
 }
 
 const NO_DEPS: RandomizeAvatarPanelDeps = {
@@ -37,6 +39,7 @@ export function randomizeAvatarPanel(deps: RandomizeAvatarPanelDeps = NO_DEPS): 
   const particlesFaceStore = useParticlesFaceStore();
   const eyeIrisStore = useEyeIrisStore();
   const jarvisStore = useJarvisStore();
+  const elevenStore = useElevenStore();
 
   switch (avatarStore.rendererType) {
     case 'blob-xyz':
@@ -58,6 +61,10 @@ export function randomizeAvatarPanel(deps: RandomizeAvatarPanelDeps = NO_DEPS): 
     case 'jarvis':
       jarvisStore.randomizeAll();
       deps.applyJarvis?.();
+      break;
+    case 'eleven':
+      elevenStore.randomizeAll();
+      deps.applyEleven?.();
       break;
     default:
       break;
