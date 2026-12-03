@@ -146,6 +146,7 @@ const AVATAR_RENDERERS = [
   'particles-face',
   'eye-iris',
   'jarvis',
+  'eleven',
 ] as const;
 type AvatarRenderer = (typeof AVATAR_RENDERERS)[number];
 
