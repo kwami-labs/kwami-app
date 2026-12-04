@@ -467,6 +467,13 @@ describe('renderer', () => {
     expect(useAvatarStore().rendererType).toBe('eye-iris');
   });
 
+  it('switches to eleven, the ElevenLabs orb', async () => {
+    expect(registered.get('set_ui_control')?.description).toContain('eleven');
+    const result = await call('set_workspace_renderer', { renderer: 'eleven' });
+    expect(result.success).toBe(true);
+    expect(useAvatarStore().rendererType).toBe('eleven');
+  });
+
   it('still rejects a renderer that does not exist', async () => {
     const result = await call('set_workspace_renderer', { renderer: 'hologram' });
     expect(result.success).toBe(false);

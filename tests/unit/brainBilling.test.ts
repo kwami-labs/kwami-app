@@ -131,6 +131,13 @@ describe('the choice', () => {
 });
 
 describe('the card', () => {
+  // The resets are "in two hours"; after 22:00 that is tomorrow and the card names the day.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 5, 10, 12));
+  });
+  afterEach(() => vi.useRealTimers());
+
   it('offers the four ways and saves the one clicked', async () => {
     const card = mountWithPinia(BrainBillingCard, global);
     const store = useVoiceStore();
@@ -190,10 +197,10 @@ describe('the card', () => {
     );
     const later = new Date(Date.now() + 3 * 86400_000).toISOString();
     expect(await say({ out: true, until: later })).toMatch(
-      /^Plan agotado hasta el [a-zé]+ a las \d/,
+      /^Plan agotado hasta el [a-záé]+ a las \d/,
     );
     expect(await say({ utilization: 0.5, window: 'seven_day', resetsAt: later })).toMatch(
-      /semanal; se renueva el [a-zé]+ a las \d/,
+      /semanal; se renueva el [a-záé]+ a las \d/,
     );
     expect(await say({ utilization: 0.1, window: 'mystery' })).toBe(
       'Plan: 10 % usado de la ventana de uso.',
