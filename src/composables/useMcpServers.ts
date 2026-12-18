@@ -14,6 +14,7 @@ import {
   type McpServerInfo,
   type McpTool,
 } from '@/lib/mcpClient';
+import { DECLINED, useMcpApproval } from '@/composables/useMcpApproval';
 import { getMcpKey, type SavedMcpServer } from '@/lib/mcpServers';
 
 export type McpStatus = 'connecting' | 'connected' | 'error';
@@ -65,6 +66,7 @@ export function useMcpServers() {
   const { kwami } = useKwami();
   const catalog = useToolCatalogStore();
   const userTools = useUserToolsStore();
+  const approval = useMcpApproval();
 
   function unregister(live: Kwami | null | undefined, names: Iterable<string>) {
     for (const name of names) {
@@ -108,6 +110,8 @@ export function useMcpServers() {
                 : description,
             parameters: sanitizeInputSchema(tool.inputSchema ?? { type: 'object' }),
             handler: async (args) => {
+              const reason = { service: server.name, tool, args };
+              if (!(await approval.allow(reason))) return { ok: false, error: DECLINED };
               try {
                 const result = flattenCallResult(await client.callTool(tool.name, args));
                 return result.ok ? result.text : { ok: false, error: result.text };
