@@ -11,8 +11,10 @@ import type {
   TTSProvider,
   RealtimeProvider,
   RealtimeModality,
+  VoiceEnhancementsConfig,
   VoicePipelineConfig,
 } from 'kwami';
+import { i18n } from '@/i18n';
 import { defaultCharter, normalizeCharter, type CharterConfig } from '@/lib/charter';
 import {
   buildableMode,
@@ -27,6 +29,7 @@ import {
   defaultBrain,
   normalizeBrain,
   parseBrainStatus,
+  withConnectedKeys,
   type BrainConfig,
   type BrainStatus,
 } from '@/lib/brain';
@@ -41,6 +44,8 @@ import {
   upgradeStyle,
   type LiveKitCustomVoice,
 } from '@/lib/voicePersonas';
+import type { VoiceTuning } from '@/lib/voiceTuning';
+import { currentModel, currentTts } from '@/lib/retiredModels';
 
 const STORAGE_KEY = 'kwami-voice-config';
 /** What the agent last said about its brain: which keys it has, spend, tasks. */
@@ -72,6 +77,8 @@ export interface TTSConfig extends Omit<LibTTSConfig, 'provider'> {
   speed: number;
   /** Spoken direction for TTS engines that take one (Gemini TTS). */
   style?: string;
+  /** The provider's fine settings for the voice. */
+  tuning?: VoiceTuning;
 }
 
 export interface RealtimeConfig extends Omit<LibRealtimeConfig, 'provider' | 'modalities'> {
@@ -90,7 +97,7 @@ export interface RealtimeConfig extends Omit<LibRealtimeConfig, 'provider' | 'mo
 }
 
 /** Bumped when the listening defaults change for accounts that already saved theirs. */
-const LISTENING_VERSION = 2;
+const LISTENING_VERSION = 3;
 
 export const useVoiceStore = defineStore('voice', () => {
   // Pipeline mode - using correct VoicePipelineType values
@@ -107,7 +114,7 @@ export const useVoiceStore = defineStore('voice', () => {
   // STT Configuration
   // Defaults: the all-Gemini standard pipeline with Jarvis's voice, the sound
   // chosen on 2026-10-09 (lib/voicePersonas.ts). Only GOOGLE_API_KEY is needed.
-  const stt = ref<STTConfig>({ ...GEMINI_STANDARD.stt });
+  const stt = ref<STTConfig>({ ...GEMINI_STANDARD.stt, language: i18n.global.locale.value });
 
   // LLM Configuration
   const llm = ref<LLMConfig>({
@@ -153,7 +160,6 @@ export const useVoiceStore = defineStore('voice', () => {
     sttExpandedProvider: null as string | null,
     ttsExpandedProvider: null as string | null,
     realtimeExpandedProvider: null as string | null,
-    realtimeVideoEnabled: false,
     /** The voice last chosen for each voice model (`modelVoiceKey`). */
     voiceByModel: {} as Record<string, string>,
     /** The voices marked to find again (`favoriteKey`). */
@@ -167,6 +173,8 @@ export const useVoiceStore = defineStore('voice', () => {
     languageFilter: 'all',
     genderFilter: 'all',
     searchQuery: '',
+    /** The user picked the language they speak; until then it follows the app's. */
+    languageChosen: false,
   });
 
   // Soul panel UI state + persisted config
@@ -245,15 +253,23 @@ export const useVoiceStore = defineStore('voice', () => {
     return true;
   }
 
-  function applyBrainStatus(raw: unknown) {
-    const parsed = parseBrainStatus(raw);
-    if (!parsed) return;
-    brainStatus.value = parsed;
+  function keepBrainStatus(status: BrainStatus | null) {
+    if (!status) return;
+    brainStatus.value = status;
     try {
-      localStorage.setItem(BRAIN_STATUS_KEY, JSON.stringify(parsed));
+      localStorage.setItem(BRAIN_STATUS_KEY, JSON.stringify(status));
     } catch {
       // Storage full or blocked: the status is still live in memory.
     }
+  }
+
+  function applyBrainStatus(raw: unknown) {
+    keepBrainStatus(parseBrainStatus(raw));
+  }
+
+  /** Keys the user has connected: the models they open can be picked at once. */
+  function applyConnectedKeys(providers: readonly string[]) {
+    if (brainStatus.value) keepBrainStatus(withConnectedKeys(brainStatus.value, providers));
   }
 
   // Memory panel UI state
@@ -273,9 +289,8 @@ export const useVoiceStore = defineStore('voice', () => {
     turnDetection: {
       enabled: true,
       mode: 'model' as 'vad' | 'stt' | 'model',
-      model: 'multilingual' as 'english' | 'multilingual',
-      minEndpointingDelay: 0.8,
-      maxEndpointingDelay: 4,
+      minEndpointingDelay: 0.5,
+      maxEndpointingDelay: 2.5,
     },
     interruptions: { enabled: true, minDuration: 0.4, minWords: 0 },
     noiseCancellation: { enabled: true, mode: 'bvc' as 'bvc' | 'krisp' | 'default' },
@@ -287,8 +302,28 @@ export const useVoiceStore = defineStore('voice', () => {
     vocabulary: [] as string[],
   });
 
+  /**
+   * The language to listen and speak in while the user has picked none: the one their
+   * character speaks when it has one of its own ('en' is only where that starts), else
+   * the app's. It was always Spanish, whoever was speaking.
+   */
+  function followLanguage() {
+    if (voiceUI.value.languageChosen) return;
+    const character = (soulConfig.value.language ?? '').split('-')[0]!.toLowerCase();
+    const language = (
+      character && character !== 'en' ? character : i18n.global.locale.value
+    ) as STTLanguage;
+    if (language !== stt.value.language) stt.value = { ...stt.value, language };
+  }
+  watch([() => soulConfig.value.language, i18n.global.locale], followLanguage, {
+    immediate: true,
+    flush: 'sync',
+  });
+
   // Update functions
   function updateSTT(config: Partial<STTConfig>) {
+    if (config.language && config.language !== stt.value.language)
+      voiceUI.value.languageChosen = true;
     stt.value = { ...stt.value, ...config };
   }
 
@@ -344,6 +379,43 @@ export const useVoiceStore = defineStore('voice', () => {
     return true;
   }
 
+  /**
+   * How it listens, as the agent reads it: turns, interruptions, noise, speech
+   * detection and the thinking sound. The one place it is built -- for the first
+   * message of a call, the Enhancements panel and the voice tools.
+   */
+  const listeningConfig = computed(() => {
+    const e = enhancementsState.value;
+    // vocabulary and thinkingSound are read by the agent but not yet typed in the SDK.
+    const enhancements: VoiceEnhancementsConfig & {
+      vocabulary: string[];
+      thinkingSound: boolean;
+    } = {
+      turnDetection: {
+        enabled: e.turnDetection.enabled,
+        mode: e.turnDetection.mode,
+        minEndpointingDelay: e.turnDetection.minEndpointingDelay,
+        maxEndpointingDelay: e.turnDetection.maxEndpointingDelay,
+        allowInterruptions: e.interruptions.enabled,
+        minInterruptionDuration: e.interruptions.minDuration,
+        minInterruptionWords: e.interruptions.minWords,
+      },
+      noiseCancellation: { ...e.noiseCancellation },
+      ...e.audioProcessing,
+      ...e.performance,
+      vocabulary: [...e.vocabulary],
+    };
+    return {
+      enhancements,
+      vad: {
+        provider: e.vad.provider,
+        threshold: e.vad.threshold,
+        minSpeechDuration: e.vad.minSpeech,
+        minSilenceDuration: e.vad.minSilence,
+      },
+    };
+  });
+
   // Get full voice config for sending to agent
   const voiceConfig = computed((): VoicePipelineConfig => ({
     type: pipelineMode.value,
@@ -353,6 +425,8 @@ export const useVoiceStore = defineStore('voice', () => {
     tts: tts.value as VoicePipelineConfig['tts'],
     // 'google' passes through the SDK untouched to the agent, which expects it.
     realtime: realtime.value as VoicePipelineConfig['realtime'],
+    // With the first message, so the first turn is already listened to this way.
+    ...listeningConfig.value,
   }));
 
   // ============================================================================
@@ -372,15 +446,22 @@ export const useVoiceStore = defineStore('voice', () => {
           stt.value.model === LEGACY_DEFAULT_STT.model
         )
           stt.value = { ...stt.value, ...FAST_STT } as STTConfig;
+        stt.value.model = currentModel(stt.value.provider, stt.value.model) as STTConfig['model'];
       }
-      if (settings.llm && typeof settings.llm === 'object')
+      if (settings.llm && typeof settings.llm === 'object') {
         llm.value = { ...llm.value, ...settings.llm } as LLMConfig;
+        llm.value.model = currentModel(llm.value.provider, llm.value.model) as LLMConfig['model'];
+      }
       if (settings.tts && typeof settings.tts === 'object') {
-        tts.value = { ...tts.value, ...settings.tts } as TTSConfig;
+        tts.value = currentTts({ ...tts.value, ...settings.tts } as TTSConfig);
         if (tts.value.style) tts.value.style = upgradeStyle(tts.value.style);
       }
       if (settings.realtime && typeof settings.realtime === 'object') {
         realtime.value = { ...realtime.value, ...settings.realtime } as RealtimeConfig;
+        realtime.value.model = currentModel(
+          realtime.value.provider,
+          realtime.value.model,
+        ) as RealtimeConfig['model'];
         // A kwami saved with an earlier wording of Jarvis or Friday gets the current one.
         if (realtime.value.style) realtime.value.style = upgradeStyle(realtime.value.style);
       }
@@ -400,6 +481,14 @@ export const useVoiceStore = defineStore('voice', () => {
       }
       if (settings.voiceUI && typeof settings.voiceUI === 'object')
         voiceUI.value = { ...voiceUI.value, ...settings.voiceUI };
+      if (settings.stt && typeof settings.stt === 'object') {
+        // Saves from before the language could be picked all say 'es', the old fixed
+        // one, unless it was changed by voice: only that was a choice.
+        const saved = (settings.stt as Partial<STTConfig>).language;
+        voiceUI.value.languageChosen =
+          (settings.voiceUI as { languageChosen?: boolean } | undefined)?.languageChosen ??
+          (saved !== undefined && saved !== 'es');
+      }
       const soulUIFromSettings = (settings.soulUI ?? settings.personaUI) as
         Record<string, unknown> | undefined;
       const soulConfigFromSettings = (settings.soulConfig ?? settings.personaConfig) as
@@ -441,14 +530,22 @@ export const useVoiceStore = defineStore('voice', () => {
         if (Array.isArray(s.vocabulary)) {
           e.vocabulary = s.vocabulary.filter((w): w is string => typeof w === 'string');
         }
-        // Saved before the waits went up, when they cut people off mid-sentence. Only
-        // once: a shorter wait chosen from here on is the user's to keep.
+        // Saved on the last defaults, 0.8 and 4 s: every answer waited longer than it
+        // had to, now that the agent holds a half-said sentence by its words. Before
+        // those, the waits were short enough to cut people off. Only once: a wait
+        // chosen from here on is the user's to keep.
         if (s.listeningVersion !== LISTENING_VERSION) {
-          e.turnDetection.minEndpointingDelay = Math.max(e.turnDetection.minEndpointingDelay, 0.8);
-          e.turnDetection.maxEndpointingDelay = Math.max(e.turnDetection.maxEndpointingDelay, 4);
+          const turn = e.turnDetection;
+          if (turn.minEndpointingDelay === 0.8) turn.minEndpointingDelay = 0.5;
+          if (turn.maxEndpointingDelay === 4) turn.maxEndpointingDelay = 2.5;
+          if (s.listeningVersion !== 2) {
+            turn.minEndpointingDelay = Math.max(turn.minEndpointingDelay, 0.5);
+            turn.maxEndpointingDelay = Math.max(turn.maxEndpointingDelay, 2.5);
+          }
         }
         e.initialized = true;
       }
+      followLanguage();
     } catch (e) {
       console.warn('Failed to apply voice snapshot:', e);
     }
@@ -539,6 +636,7 @@ export const useVoiceStore = defineStore('voice', () => {
     brain,
     brainStatus,
     applyBrainStatus,
+    applyConnectedKeys,
     applyBrainInstructions,
     applyBrainBilling,
     memoryUI,
@@ -550,6 +648,7 @@ export const useVoiceStore = defineStore('voice', () => {
     applyPreset,
     setActivePreset,
     setPipelineMode,
+    listeningConfig,
     voiceConfig,
     loadSettings,
     saveSettings,

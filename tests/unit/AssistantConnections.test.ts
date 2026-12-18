@@ -66,6 +66,14 @@ beforeEach(() => {
   useWorkspaceStore().activeWorkspaceId = 'k1';
 });
 
+function fakeTab() {
+  return {
+    opener: window,
+    location: { href: 'about:blank' },
+    close: vi.fn(),
+  } as unknown as Window & { close: ReturnType<typeof vi.fn> };
+}
+
 function failure(status: number) {
   return new ApiError({
     message: `HTTP ${status}`,
@@ -111,14 +119,75 @@ describe('AssistantConnections', () => {
     expect(wrapper.text()).not.toContain(assistantEn.assistant.googleConnect);
   });
 
-  it('opens the consent page to connect', async () => {
-    respond({ configured: true, connected: false, email: null, accounts: [] });
-    api.post.mockResolvedValue({ url: 'https://accounts.google.com/x' });
-    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+  it('does not call a failed check "not configured", and can ask again', async () => {
+    api.get.mockRejectedValue(failure(500));
     const wrapper = await render();
-    await button(wrapper, assistantEn.assistant.googleConnect).trigger('click');
+    expect(wrapper.text()).toContain(assistantEn.assistant.googleStatusFailed);
+    expect(wrapper.text()).not.toContain(assistantEn.assistant.googleNotConfigured);
+    respond({ configured: true, connected: false, email: null, accounts: [] });
+    await button(wrapper, assistantEn.assistant.googleRetry).trigger('click');
     await flushPromises();
-    expect(open).toHaveBeenCalledWith('https://accounts.google.com/x', '_blank', 'noopener');
+    expect(wrapper.text()).not.toContain(assistantEn.assistant.googleStatusFailed);
+    expect(button(wrapper, assistantEn.assistant.googleConnect)).toBeTruthy();
+  });
+
+  describe('the consent page', () => {
+    const url = 'https://accounts.google.com/x';
+
+    beforeEach(() => respond({ configured: true, connected: false, email: null, accounts: [] }));
+
+    it('opens inside the click, before the address is known, with no way back here', async () => {
+      const tab = fakeTab();
+      const open = vi.spyOn(window, 'open').mockReturnValue(tab);
+      let answer: (value: { url: string }) => void = () => undefined;
+      api.post.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+      const wrapper = await render();
+      await button(wrapper, assistantEn.assistant.googleConnect).trigger('click');
+      expect(open).toHaveBeenCalledWith('', '_blank');
+      expect(tab.opener).toBeNull();
+      expect(tab.location.href).toBe('about:blank');
+      answer({ url });
+      await flushPromises();
+      expect(tab.location.href).toBe(url);
+    });
+
+    it('does not leave an empty tab behind when the link cannot be made', async () => {
+      const tab = fakeTab();
+      vi.spyOn(window, 'open').mockReturnValue(tab);
+      api.post.mockRejectedValue(new Error('Google is down'));
+      const wrapper = await render();
+      await button(wrapper, assistantEn.assistant.googleConnect).trigger('click');
+      await flushPromises();
+      expect(tab.close).toHaveBeenCalled();
+      expect(wrapper.text()).toContain('Google is down');
+    });
+  });
+
+  it('follows the active kwami, and never saves one kwami over another', async () => {
+    const phones: Record<string, string> = { k1: '+34600000001', k2: '+34600000002' };
+    api.get.mockImplementation(async (path: string, options?: { query: { kwami_id: string } }) =>
+      path === '/google/status'
+        ? { configured: false, connected: false, email: null, accounts: [] }
+        : { settings: { notify_to: phones[options!.query.kwami_id], notify_channel: 'sms' } },
+    );
+    api.put.mockResolvedValue({});
+    const wrapper = await render();
+    useWorkspaceStore().activeWorkspaceId = 'k2';
+    await flushPromises();
+    await button(wrapper, assistantEn.assistant.save).trigger('click');
+    await flushPromises();
+    expect(api.put).toHaveBeenCalledWith(
+      '/assistant/settings',
+      expect.objectContaining({ kwami_id: 'k2', notify_to: phones.k2 }),
+    );
+  });
+
+  it('cannot save settings that never loaded', async () => {
+    api.get.mockRejectedValue(failure(500));
+    const wrapper = await render();
+    await button(wrapper, assistantEn.assistant.save).trigger('click');
+    await flushPromises();
+    expect(api.put).not.toHaveBeenCalled();
   });
 
   const healthy = { needs_reconnect: false, missing_scopes: [] };
@@ -190,7 +259,7 @@ describe('AssistantConnections', () => {
 
     beforeEach(() => {
       vi.useFakeTimers();
-      vi.spyOn(window, 'open').mockReturnValue(null);
+      vi.spyOn(window, 'open').mockReturnValue(fakeTab());
       api.post.mockResolvedValue(link);
     });
 
@@ -309,7 +378,7 @@ describe('AssistantConnections', () => {
     });
   });
 
-  it('saves what it loaded', async () => {
+  it('saves what it loaded, at the hours of this device', async () => {
     respond({ configured: false, connected: false, email: null, accounts: [] });
     api.put.mockResolvedValue({});
     const wrapper = await render();
@@ -319,7 +388,7 @@ describe('AssistantConnections', () => {
       kwami_id: 'k1',
       notify_to: '+34612345678',
       notify_channel: 'sms',
-      timezone: 'Europe/Madrid',
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       reports_enabled: true,
     });
     expect(wrapper.text()).toContain(assistantEn.assistant.saved);

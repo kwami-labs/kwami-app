@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { storeToRefs } from 'pinia';
 import { useVoiceStore } from '@/stores/voice';
 import { useKwami } from '@/composables/useKwami';
-import { engineSwitchFields, sendRawConfigUpdate } from '@/lib/agentConfigUpdate';
+import { pushPipeline } from '@/lib/agentConfigUpdate';
 import { modelUsable, voiceProviderHasKey } from '@/lib/brain';
 import { CLAUDE_VOICE_LLM, FAST_STT, GEMINI_STANDARD } from '@/lib/voicePersonas';
 
@@ -29,24 +29,7 @@ const mode = computed<Mode>(() => {
     : 'voice';
 });
 
-/** The same update the Models panel sends: the SDK's copy, and a live call at once. */
-function pushPipeline() {
-  const instance = kwami.value;
-  if (!instance) return;
-  instance.agent.updateConfig({
-    livekit: { ...instance.agent.getConfig().livekit, voice: voiceStore.voiceConfig },
-  });
-  if (!isConnected.value) return;
-  sendRawConfigUpdate(instance, 'pipeline', {
-    pipelineType: pipelineMode.value,
-    ...engineSwitchFields({
-      stt: stt.value,
-      llm: llm.value,
-      tts: tts.value,
-      realtime: realtime.value,
-    }),
-  });
-}
+const push = () => pushPipeline(kwami.value, isConnected.value, voiceStore);
 
 function choose(next: Mode) {
   if (next === mode.value) return;
@@ -55,10 +38,10 @@ function choose(next: Mode) {
     voiceStore.updateSTT({ ...FAST_STT });
     voiceStore.updateLLM({ ...CLAUDE_VOICE_LLM });
     voiceStore.setPipelineMode('stt-llm-tts');
-    pushPipeline();
+    push();
   } else if (next === 'voice' && llm.value.provider === 'anthropic') {
     voiceStore.updateLLM({ ...GEMINI_STANDARD.llm });
-    pushPipeline();
+    push();
   }
 }
 

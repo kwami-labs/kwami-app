@@ -40,16 +40,19 @@ export function visibleWorldSize(
   return { width: visibleWidth, height: visibleHeight };
 }
 
+/** The largest scale the shorter visible side can hold. */
+export function maxScaleForViewport(width: number, height: number): number {
+  const world = visibleWorldSize(width, height);
+  return (Math.min(world.width, world.height) * HERO_FILL) / 2;
+}
+
 export function heroScaleForViewport(
   width: number,
   height: number,
   renderer: KwamiHeroRenderer = 'blob-xyz',
 ): number {
-  const world = visibleWorldSize(width, height);
-  const shortest = Math.min(world.width, world.height);
-  const maxScale = (shortest * HERO_FILL) / 2;
   const desktop = renderer === 'eye-iris' ? HERO_EYE_SCALE : HERO_BLOB_SCALE;
-  return Math.min(desktop, maxScale);
+  return Math.min(desktop, maxScaleForViewport(width, height));
 }
 
 export function measureKwamiCanvas(canvas: HTMLCanvasElement): { width: number; height: number } {
@@ -75,7 +78,7 @@ export interface FitKwamiInstance {
 
 export interface FitKwamiOptions {
   renderer?: KwamiHeroRenderer;
-  /** Stored / preferred scale. Live size is the smaller of this and the fit. */
+  /** The size the user chose, hero or not. Only the screen caps it. Without it, the hero scale. */
   desiredScale?: number;
 }
 
@@ -92,8 +95,10 @@ export function fitKwamiInView(
   kwami.avatar.getScene?.()?.resize?.(width, height);
 
   const renderer = options.renderer ?? 'blob-xyz';
-  const fitted = heroScaleForViewport(width, height, renderer);
-  const scale = options.desiredScale == null ? fitted : Math.min(options.desiredScale, fitted);
+  const scale =
+    options.desiredScale == null
+      ? heroScaleForViewport(width, height, renderer)
+      : Math.min(options.desiredScale, maxScaleForViewport(width, height));
 
   if (renderer === 'eye-iris') {
     kwami.avatar.getEyeIris?.()?.setScale?.(scale);

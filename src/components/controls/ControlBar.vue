@@ -2,10 +2,12 @@
 import { ref, computed, onUnmounted, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useKwami } from '@/composables/useKwami';
+import { useCallControls } from '@/composables/useCallControls';
 import RecordControl from './RecordControl.vue';
 
 const { isConnected, connect, disconnect } = useKwami();
 const { t } = useI18n();
+const { call, setMuted, setSpoken } = useCallControls();
 
 // Loading state
 const isLoading = ref(false);
@@ -86,6 +88,40 @@ onUnmounted(() => {
       </span>
     </transition>
 
+    <template v-if="isConnected">
+      <span v-if="call.muted" class="duration-badge" role="status">
+        {{ call.talking ? t('controlBar.talking') : t('controlBar.holdSpace') }}
+      </span>
+      <button
+        type="button"
+        class="side-btn"
+        :class="{ off: call.muted && !call.talking }"
+        :aria-pressed="call.muted"
+        :aria-label="t('controlBar.mute')"
+        :title="call.muted ? t('controlBar.unmute') : t('controlBar.mute')"
+        @click="setMuted(!call.muted)"
+      >
+        <iconify-icon
+          :icon="
+            call.muted && !call.talking ? 'ph:microphone-slash-duotone' : 'ph:microphone-duotone'
+          "
+        ></iconify-icon>
+      </button>
+      <button
+        type="button"
+        class="side-btn"
+        :class="{ off: !call.spoken }"
+        :aria-pressed="!call.spoken"
+        :aria-label="t('controlBar.silence')"
+        :title="call.spoken ? t('controlBar.silence') : t('controlBar.speakAgain')"
+        @click="setSpoken(!call.spoken)"
+      >
+        <iconify-icon
+          :icon="call.spoken ? 'ph:speaker-high-duotone' : 'ph:speaker-slash-duotone'"
+        ></iconify-icon>
+      </button>
+    </template>
+
     <!-- Main control button -->
     <button
       class="control-btn"
@@ -118,6 +154,25 @@ onUnmounted(() => {
   -webkit-backdrop-filter: blur(var(--glass-blur));
   border: 1px solid var(--glass-border);
   border-radius: 20px;
+}
+
+.side-btn {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--glass-border);
+  border-radius: 50%;
+  background: var(--glass-bg);
+  color: var(--text-primary);
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.side-btn.off {
+  color: #ef4444;
+  border-color: currentColor;
 }
 
 /* Main Button */

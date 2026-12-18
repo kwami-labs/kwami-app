@@ -111,54 +111,12 @@ export const useParticlesFaceStore = defineStore('particlesFace', () => {
     );
   }
 
-  function syncFromKwami(pf: {
-    getConfig: () => {
-      color: string;
-      secondaryColor: string;
-      particleSize: number;
-      faceScale: number;
-      opacity: number;
-      mouthAmplitude: number;
-      breathingSpeed: number;
-      breathingAmplitude: number;
-      driftSpeed: number;
-      driftAmplitude: number;
-      speakingReactivity: number;
-      listeningPulse: number;
-      thinkingSpeed: number;
-      ambientParticles: number;
-      ambientRadius: number;
-      depthSpread: number;
-    };
-    getScale: () => number;
-  }) {
-    const config = pf.getConfig();
-    state.color = config.color;
-    state.secondaryColor = config.secondaryColor;
-    state.particleSize = config.particleSize;
-    state.faceScale = config.faceScale;
-    state.opacity = config.opacity;
-    state.mouthAmplitude = config.mouthAmplitude;
-    state.breathingSpeed = config.breathingSpeed;
-    state.breathingAmplitude = config.breathingAmplitude;
-    state.driftSpeed = config.driftSpeed;
-    state.driftAmplitude = config.driftAmplitude;
-    state.speakingReactivity = config.speakingReactivity;
-    state.listeningPulse = config.listeningPulse;
-    state.thinkingSpeed = config.thinkingSpeed;
-    state.ambientParticles = config.ambientParticles;
-    state.ambientRadius = config.ambientRadius;
-    state.depthSpread = config.depthSpread;
-    state.scale = pf.getScale();
-  }
-
   return {
     state,
     resetAll,
     update,
     exportState,
     importState,
-    syncFromKwami,
     randomizeAll,
   };
 });

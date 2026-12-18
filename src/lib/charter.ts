@@ -14,7 +14,7 @@ export type CharterPushback = 'off' | 'once' | 'firm';
 export type CharterOpinions = 'always' | 'on_request' | 'never';
 export type CharterInitiative = 'act' | 'propose' | 'wait';
 export type CharterLearn = 'announce' | 'silent' | 'off';
-export type CharterGreeting = 'brief_pending' | 'brief' | 'briefing' | 'none';
+export type CharterGreeting = 'brief' | 'briefing' | 'none';
 export type CharterWatchTopic = 'money' | 'privacy' | 'impulse' | 'health' | 'commitments';
 
 export interface CharterConfig {
@@ -55,7 +55,7 @@ export function defaultCharter(): CharterConfig {
     initiative: 'act',
     watch: [],
     learn: 'announce',
-    greeting: 'brief_pending',
+    greeting: 'brief',
     adaptiveLength: true,
     userProfile: '',
   };
@@ -65,8 +65,7 @@ export function defaultCharter(): CharterConfig {
  * The charter the user specified for their assistant on 2026-10-08: addressed
  * as "señor" with usted, marked dry wit, objects once and then complies, opinions
  * when they help, researches on its own initiative, watches money, privacy and
- * impulsive decisions, learns about the user out loud, and greets briefly with
- * anything pending.
+ * impulsive decisions, learns about the user out loud, and greets briefly.
  */
 export function chiefOfStaffCharter(): CharterConfig {
   return {
@@ -80,7 +79,7 @@ export function chiefOfStaffCharter(): CharterConfig {
     initiative: 'act',
     watch: ['money', 'privacy', 'impulse'],
     learn: 'announce',
-    greeting: 'brief_pending',
+    greeting: 'brief',
     adaptiveLength: true,
   };
 }
@@ -95,6 +94,9 @@ export function normalizeCharter(value: unknown): CharterConfig {
         CHARTER_WATCH_TOPICS.includes(topic as CharterWatchTopic),
       )
     : [];
+  // "Brief + pending" was the default once, and is what the Jarvis preset still says.
+  // Nothing ever told the agent what was pending, so it always greeted as "brief".
+  if ((merged.greeting as string) === 'brief_pending') merged.greeting = 'brief';
   merged.userProfile = typeof merged.userProfile === 'string' ? merged.userProfile : '';
   merged.addressAs = typeof merged.addressAs === 'string' ? merged.addressAs : '';
   return merged;

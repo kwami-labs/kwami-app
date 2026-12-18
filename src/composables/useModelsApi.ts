@@ -1,4 +1,4 @@
-import { computed } from 'vue';
+import { computed, type ComputedRef } from 'vue';
 import { createSimpleResource } from '@/lib/catalogResource';
 // Types for API responses
 
@@ -205,6 +205,9 @@ const resources = {
 
 const allResources = Object.values(resources);
 
+const errorOf = (...used: { error: ComputedRef<string | null> }[]) =>
+  computed(() => used.find((r) => r.error.value)?.error.value ?? null);
+
 export function useModelsApi() {
   function isVisionCapable(provider: string, model: string): boolean {
     const vision = resources.capabilities.data.value?.vision?.models;
@@ -228,7 +231,11 @@ export function useModelsApi() {
     realtimeModels: resources.realtime.data,
     capabilities: resources.capabilities.data,
     isLoading: computed(() => allResources.some((r) => r.isLoading.value)),
-    error: computed(() => allResources.find((r) => r.error.value)?.error.value ?? null),
+    // Per tab: one that loaded must not say it failed because another one did.
+    llmError: errorOf(resources.llmInference, resources.llmPlugin),
+    sttError: errorOf(resources.sttInference, resources.sttPlugin),
+    ttsError: errorOf(resources.ttsInference, resources.ttsPlugin),
+    realtimeError: resources.realtime.error,
 
     // Methods
     fetchLLMInferenceModels: resources.llmInference.fetch,

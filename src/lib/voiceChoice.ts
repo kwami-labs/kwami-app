@@ -2,10 +2,9 @@
  * Which voices fit which voice model, and what choosing one has to change.
  *
  * The catalogue lists voices per provider, but a voice only works on some of its
- * models: tts-1 stops at nine of OpenAI's voices, a Deepgram voice is Aura 1 or
- * Aura 2, and Rime keeps a set per model. The agent would replace a voice the model
+ * models: a Deepgram voice is Aura 1 or Aura 2, and Rime keeps a set per model. The agent would replace a voice the model
  * does not take with its default, so the user would hear another voice than the one
- * marked. Mirrors `OpenAIVoices` and `_create_deepgram_tts` in the agent.
+ * marked. Mirrors `_create_deepgram_tts` in the agent.
  */
 
 import type { Voice } from '@/composables/useVoicesApi';
@@ -36,9 +35,6 @@ export interface PickableVoice extends Voice {
 
 /** The section the LiveKit voices are shown under in a Cartesia list. */
 export const LIVEKIT_CATEGORY = 'LiveKit';
-
-/** OpenAI voices tts-1 and tts-1-hd do not take. */
-const OPENAI_NEWEST = new Set(['ballad', 'verse', 'marin', 'cedar']);
 
 /** A Deepgram voice that is a whole model id: aura-2-nestor-es. */
 const DEEPGRAM_FULL_ID = /^aura-(2-)?[a-z]+-[a-z]{2}$/;
@@ -85,9 +81,6 @@ export function voicesForModel<V extends Voice>(
   voices: readonly V[],
 ): V[] {
   const bare = bareModelId(model);
-  if (provider === 'openai' && bare.startsWith('tts-1')) {
-    return voices.filter((v) => !OPENAI_NEWEST.has(v.id));
-  }
   if (provider === 'deepgram') {
     const family = deepgramFamily(model);
     return voices.filter((v) => (v.id.startsWith('aura-2-') ? 'aura-2' : 'aura-1') === family);

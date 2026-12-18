@@ -263,10 +263,10 @@ describe('registration', () => {
     setLocale(getCurrentLocale() === 'es' ? 'en' : 'es');
     await nextTick();
 
-    const toolSyncs = kwamiStub.agent.syncConfigToBackend.mock.calls.filter(
-      ([type]) => type === 'tools',
-    );
-    expect(toolSyncs).toHaveLength(1);
+    const sent = () =>
+      kwamiStub.agent.syncConfigToBackend.mock.calls.filter(([type]) => type === 'tools');
+    await vi.waitFor(() => expect(sent()).toHaveLength(1));
+    const toolSyncs = sent();
     expect((toolSyncs[0][1] as unknown[]).length).toBe(registered.size);
     setLocale('en');
   });
@@ -281,10 +281,11 @@ describe('registration', () => {
     expect(registered.has('send_email')).toBe(false);
     expect(registered.has('set_ui_control')).toBe(true);
     expect(useToolCatalogStore().off.send_email?.name).toBe('send_email');
-    const syncs = kwamiStub.agent.syncConfigToBackend.mock.calls.filter(
-      ([type]) => type === 'tools',
+    await vi.waitFor(() =>
+      expect(
+        kwamiStub.agent.syncConfigToBackend.mock.calls.filter(([type]) => type === 'tools'),
+      ).toHaveLength(1),
     );
-    expect(syncs).toHaveLength(1);
 
     useUserToolsStore().setGroupEnabled('email', true);
     await nextTick();

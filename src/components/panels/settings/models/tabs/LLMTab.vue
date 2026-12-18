@@ -9,6 +9,7 @@ import { storeToRefs } from 'pinia';
 import { voiceKeyName, voiceProviderHasKey } from '@/lib/brain';
 import { mergeModels, sameModel, voiceProviderServed } from '@/lib/voiceCatalog';
 import PanelSection from '@/components/ui/PanelSection.vue';
+import CatalogEmpty from '../CatalogEmpty.vue';
 import ModelCard from '@/components/ui/ModelCard.vue';
 import BaseSlider from '@/components/ui/BaseSlider.vue';
 
@@ -17,6 +18,7 @@ const {
   fetchLLMPluginModels,
   llmInferenceModels,
   llmPluginModels,
+  llmError,
   isLoading,
 } = useModelsApi();
 const { t } = useI18n();
@@ -73,9 +75,11 @@ function handleAccordionToggle(sectionId: string | undefined, wasCollapsed: bool
   }
 }
 
+const loadModels = () => Promise.all([fetchLLMInferenceModels(), fetchLLMPluginModels()]);
+
 // Fetch models on mount and expand selected provider (only if no stored state)
 onMounted(async () => {
-  await Promise.all([fetchLLMInferenceModels(), fetchLLMPluginModels()]);
+  await loadModels();
   if (expandedProvider.value === null) {
     expandSelectedProvider();
   }
@@ -347,10 +351,13 @@ function updateMaxTokens(value: number) {
         </div>
       </template>
 
-      <div v-if="!hasInferenceModels" class="empty-state">
-        <iconify-icon icon="ph:brain-duotone"></iconify-icon>
-        <span>{{ t('modelTabs.noModelsAvailable') }}</span>
-      </div>
+      <CatalogEmpty
+        v-if="llmError || !hasInferenceModels"
+        icon="ph:brain-duotone"
+        :text="t(llmError ? 'modelTabs.loadFailed' : 'modelTabs.noModelsAvailable')"
+        :failed="!!llmError"
+        @retry="loadModels"
+      />
 
       <!-- Parameters -->
       <PanelSection

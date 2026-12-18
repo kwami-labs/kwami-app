@@ -9,6 +9,7 @@ export const CONNECT_DONE_EVENT = 'kwami-connect-done';
 const COMPLETE_PATHS: Record<ConnectReturn['provider'], string> = {
   google: '/google/complete',
   openrouter: '/providers/openrouter/complete',
+  connector: '/connectors/complete',
 };
 
 export async function finishConnection(found: ConnectReturn): Promise<ConnectResult> {

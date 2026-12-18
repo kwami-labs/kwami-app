@@ -25,7 +25,7 @@ import {
   isLiveKitVoice,
 } from '@/lib/voicePersonas';
 import { hybridModelFor, type PipelineMode } from '@/lib/voiceEngines';
-import { engineSwitchFields, sendRawConfigUpdate } from '@/lib/agentConfigUpdate';
+import { pushPipeline } from '@/lib/agentConfigUpdate';
 import { useKwami } from '@/composables/useKwami';
 
 const voiceStore = useVoiceStore();
@@ -82,6 +82,7 @@ function useJarvisVoice() {
   voiceStore.updateTTS({ ...JARVIS_STANDARD.tts, style: jarvis.style });
   voiceStore.updateRealtime({ ...JARVIS_VOICE, style: jarvis.style });
   voiceStore.setPipelineMode('stt-llm-tts');
+  push();
 }
 const panelIcon = panelIcons.models ?? 'ph:cpu-duotone';
 
@@ -91,29 +92,12 @@ const pipelineType = computed({
   get: () => pipelineMode.value,
   set: (value: PipelineMode) => {
     if (value === pipelineMode.value) return;
-    if (voiceStore.setPipelineMode(value)) pushPipeline();
+    if (voiceStore.setPipelineMode(value)) push();
   },
 });
 
 const { kwami, isConnected } = useKwami();
-/** The SDK's copy is what the next connect sends; a live session switches now. */
-function pushPipeline() {
-  const instance = kwami.value;
-  if (!instance) return;
-  instance.agent.updateConfig({
-    livekit: { ...instance.agent.getConfig().livekit, voice: voiceStore.voiceConfig },
-  });
-  if (!isConnected.value) return;
-  sendRawConfigUpdate(instance, 'pipeline', {
-    pipelineType: pipelineMode.value,
-    ...engineSwitchFields({
-      stt: stt.value,
-      llm: llm.value,
-      tts: tts.value,
-      realtime: realtime.value,
-    }),
-  });
-}
+const push = () => pushPipeline(kwami.value, isConnected.value, voiceStore);
 /** No Live model that answers in text has its key on the agent. */
 const hybridDisabled = computed(() => hybridModelFor(realtime.value, brainStatus.value) === null);
 

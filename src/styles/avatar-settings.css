@@ -291,13 +291,3 @@
   border-color: var(--accent-primary);
   transform: scale(1.05);
 }
-
-/* Hover config */
-.hover-config {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--glass-border);
-}

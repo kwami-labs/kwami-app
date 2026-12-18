@@ -26,6 +26,7 @@ import {
   type BrainModel,
   type BrainProvider,
   type BrainRole,
+  MONTHLY_CAP_USD,
 } from '@/lib/brain';
 
 /**
@@ -171,7 +172,8 @@ const defaultModelOptions = computed(() =>
 
 const budget = computed({
   get: () => brain.value.monthlyBudgetUsd,
-  set: (v: string | number) => patch({ monthlyBudgetUsd: Math.max(0, Number(v) || 0) }),
+  set: (v: string | number) =>
+    patch({ monthlyBudgetUsd: Math.min(Math.max(0, Number(v) || 0), MONTHLY_CAP_USD) }),
 });
 const maxTaskUsd = computed({
   get: () => brain.value.executor.maxTaskUsd,
@@ -403,6 +405,7 @@ const taskStatusLabel = (s: string) =>
           :label="t('brainPanel.budget')"
           icon="ph:currency-dollar"
         />
+        <p class="hint small">{{ t('brainPanel.budgetCap', { cap: MONTHLY_CAP_USD }) }}</p>
         <span class="option-label" style="margin-top: 8px">{{ t('brainPanel.budgetPolicy') }}</span>
         <div class="toggle-group">
           <button

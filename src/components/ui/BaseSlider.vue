@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, useId } from 'vue';
 
 const props = withDefaults(
   defineProps<{
@@ -14,6 +14,8 @@ const props = withDefaults(
     inline?: boolean;
     hideValue?: boolean;
     editValue?: boolean;
+    /** For a slider whose label is drawn outside it. */
+    ariaLabel?: string;
   }>(),
   {
     editValue: true,
@@ -22,6 +24,7 @@ const props = withDefaults(
 
 const emit = defineEmits(['update:modelValue']);
 
+const inputId = useId();
 const isDragging = ref(false);
 const isEditing = ref(false);
 const editInputValue = ref('');
@@ -73,7 +76,8 @@ function finishEditing() {
   isEditing.value = false;
   const parsed = parseFloat(editInputValue.value);
   if (!isNaN(parsed)) {
-    emit('update:modelValue', parsed);
+    // A typed value keeps to the same ends as the track.
+    emit('update:modelValue', Math.min(Math.max(parsed, minVal.value), maxVal.value));
   }
 }
 
@@ -89,7 +93,7 @@ function onEditKeydown(e: KeyboardEvent) {
 <template>
   <div class="slider-control" :class="{ inline, dragging: isDragging }">
     <div v-if="label" class="slider-header">
-      <label class="slider-label">
+      <label class="slider-label" :for="inputId">
         <iconify-icon v-if="icon" :icon="icon"></iconify-icon>
         {{ label }}
         <span v-if="description" class="slider-description">{{ description }}</span>
@@ -100,6 +104,7 @@ function onEditKeydown(e: KeyboardEvent) {
           v-model="editInputValue"
           type="text"
           class="slider-value-input"
+          :aria-label="ariaLabel ?? label"
           @blur="finishEditing"
           @keydown="onEditKeydown"
           ref="editInput"
@@ -116,8 +121,10 @@ function onEditKeydown(e: KeyboardEvent) {
         <div class="slider-fill"></div>
       </div>
       <input
+        :id="inputId"
         ref="sliderRef"
         type="range"
+        :aria-label="ariaLabel"
         :min="minVal"
         :max="maxVal"
         :step="stepVal"

@@ -392,6 +392,7 @@ export const useBlackHoleStore = defineStore('blackHole', () => {
     resetCursorTouch();
     resetAudio();
     scale.value = 1.0;
+    cameraZoom.value = 1.0;
   }
 
   // =====================================================
@@ -483,6 +484,20 @@ export const useBlackHoleStore = defineStore('blackHole', () => {
       },
     };
     Object.assign(colors, colorPresets[preset]);
+    // ...and the glow that goes with them
+    const { bloomIntensity, lensingStrength, chromaticAberration } = getDefaultEffects();
+    const effectPresets: Record<BlackHoleColorScheme, Partial<BlackHoleEffects>> = {
+      classic: {},
+      fire: { bloomIntensity: 1.0 },
+      ice: { bloomIntensity: 0.9 },
+      nebula: { bloomIntensity: 1.0, chromaticAberration: 0.008 },
+      void: { bloomIntensity: 0.4, lensingStrength: 0.18 },
+    };
+    Object.assign(
+      effects,
+      { bloomIntensity, lensingStrength, chromaticAberration },
+      effectPresets[preset],
+    );
   }
 
   function setScale(value: number) {
@@ -499,52 +514,6 @@ export const useBlackHoleStore = defineStore('blackHole', () => {
     orientation.x = x;
     orientation.y = y;
     orientation.z = z;
-  }
-
-  // =====================================================
-  // SYNC FROM EXTERNAL (Kwami instance)
-  // =====================================================
-
-  function syncFromKwami(blackHole: {
-    getColorScheme: () => { scheme: string };
-    getColors: () => { hot: string; mid1: string; mid2: string; mid3: string; outer: string };
-    getScale: () => number;
-    audioEffects?: {
-      enabled?: boolean;
-      reactivity?: number;
-      smoothing?: number;
-      bassDiskGlow?: number;
-      midDiskSpeed?: number;
-      highStarTwinkle?: number;
-    };
-  }) {
-    // Sync color scheme
-    const schemeData = blackHole.getColorScheme();
-    colorScheme.preset = schemeData.scheme as BlackHoleColorScheme;
-
-    // Sync colors
-    const bhColors = blackHole.getColors();
-    colors.hot = bhColors.hot;
-    colors.mid1 = bhColors.mid1;
-    colors.mid2 = bhColors.mid2;
-    colors.mid3 = bhColors.mid3;
-    colors.outer = bhColors.outer;
-
-    // Sync scale
-    scale.value = blackHole.getScale();
-
-    // Sync audio
-    if (blackHole.audioEffects) {
-      audio.enabled = blackHole.audioEffects.enabled ?? audio.enabled;
-      audio.reactivity = blackHole.audioEffects.reactivity ?? audio.reactivity;
-      audio.smoothing = blackHole.audioEffects.smoothing ?? audio.smoothing;
-      audio.frequencyEffects.bassDiskGlow =
-        blackHole.audioEffects.bassDiskGlow ?? audio.frequencyEffects.bassDiskGlow;
-      audio.frequencyEffects.midDiskSpeed =
-        blackHole.audioEffects.midDiskSpeed ?? audio.frequencyEffects.midDiskSpeed;
-      audio.frequencyEffects.highStarTwinkle =
-        blackHole.audioEffects.highStarTwinkle ?? audio.frequencyEffects.highStarTwinkle;
-    }
   }
 
   // =====================================================
@@ -751,9 +720,6 @@ export const useBlackHoleStore = defineStore('blackHole', () => {
     setScale,
     setOrientation,
     setFrequencyEffects,
-
-    // Sync
-    syncFromKwami,
 
     // Import/Export
     exportState,

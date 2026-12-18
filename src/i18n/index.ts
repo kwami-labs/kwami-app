@@ -7,6 +7,7 @@ import { brainCloudEn, brainCloudEs } from './brainCloud.locale';
 import { enginesEn, enginesEs } from './engines.locale';
 import { commsAgentToolsEn, commsAgentToolsEs } from './commsAgentTools.locale';
 import { assistantEn, assistantEs } from './assistant.locale';
+import { connectorsEn, connectorsEs } from './connectors.locale';
 import { layoutEn, layoutEs } from './layout.locale';
 import { kwamiAdminEn, kwamiAdminEs } from './kwamiAdmin.locale';
 import { extrasEn, extrasEs } from './extras.locale';
@@ -59,6 +60,7 @@ export const messages = {
     ...searchPanelEn,
     ...commsAgentToolsEn,
     ...assistantEn,
+    ...connectorsEn,
     ...layoutEn,
     ...appLocaleEn,
     ...kwamiAdminEn,
@@ -79,6 +81,7 @@ export const messages = {
     ...searchPanelEs,
     ...commsAgentToolsEs,
     ...assistantEs,
+    ...connectorsEs,
     ...layoutEs,
     ...appLocaleEs,
     ...kwamiAdminEs,

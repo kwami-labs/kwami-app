@@ -55,17 +55,9 @@ describe('Eleven, the ElevenLabs orb', () => {
 
   it('randomizes into colours the shader can parse', () => {
     useAvatarStore().setRendererType('eleven');
-    const applyEleven = vi.fn();
     for (let i = 0; i < 10; i++) {
-      randomizeAvatarPanel({
-        applyBlob: () => {},
-        applyBlackHole: () => {},
-        applyParticles: () => {},
-        applyEyeIris: () => {},
-        applyEleven,
-      });
+      randomizeAvatarPanel();
       for (const color of useElevenStore().state.colors) expect(color).toMatch(HEX);
     }
-    expect(applyEleven).toHaveBeenCalledTimes(10);
   });
 });

@@ -40,6 +40,7 @@ import { useCommsAgentTools } from '@/composables/useCommsAgentTools';
 import { useAssistantAgentTools } from '@/composables/useAssistantAgentTools';
 import { useMcpAgentControls } from '@/composables/useMcpAgentControls';
 import { parseScaleChoice, useUiScale } from '@/composables/useUiScale';
+import { useConnectorAgentTools } from '@/composables/useConnectorAgentTools';
 import { useGoogleWorkspaceAgentTools } from '@/composables/useGoogleWorkspaceAgentTools';
 import { useLayoutAgentTools } from '@/composables/useLayoutAgentTools';
 import { useHudAgentTools } from '@/composables/useHudAgentTools';
@@ -74,6 +75,7 @@ const WORKSPACE_PANELS = [
   'enhancements',
   'history',
   'communications',
+  'connections',
   'soul',
   'memory',
   'tools',
@@ -101,6 +103,12 @@ const PANEL_ALIASES: Record<string, WorkspacePanel> = {
   chat: 'history',
   history: 'history',
   communications: 'communications',
+  connections: 'connections',
+  connectors: 'connections',
+  integrations: 'connections',
+  apps: 'connections',
+  conexiones: 'connections',
+  aplicaciones: 'connections',
   credits: 'credits',
   energy: 'credits',
   enhancements: 'enhancements',
@@ -289,6 +297,7 @@ export function useWorkspaceAgentTools() {
   const commsTools = useCommsAgentTools();
   const assistantTools = useAssistantAgentTools();
   const googleWorkspaceTools = useGoogleWorkspaceAgentTools();
+  const connectorTools = useConnectorAgentTools();
   const layoutTools = useLayoutAgentTools();
   const hudTools = useHudAgentTools();
   const outboundGate = useOutboundGate();
@@ -361,35 +370,7 @@ export function useWorkspaceAgentTools() {
   function syncEnhancementsToAgent() {
     if (!kwami.value) return;
     const agent = kwami.value.agent;
-    const eState = voiceStore.enhancementsState;
-    const voiceConfig = {
-      enhancements: {
-        turnDetection: {
-          enabled: eState.turnDetection.enabled,
-          mode: eState.turnDetection.mode,
-          model: eState.turnDetection.model,
-          minEndpointingDelay: eState.turnDetection.minEndpointingDelay,
-          maxEndpointingDelay: eState.turnDetection.maxEndpointingDelay,
-          allowInterruptions: eState.interruptions.enabled,
-          minInterruptionDuration: eState.interruptions.minDuration,
-          minInterruptionWords: eState.interruptions.minWords,
-        },
-        vocabulary: eState.vocabulary,
-        noiseCancellation: {
-          enabled: eState.noiseCancellation.enabled,
-          mode: eState.noiseCancellation.mode,
-        },
-        echoCancellation: eState.audioProcessing.echoCancellation,
-        autoGainControl: eState.audioProcessing.autoGainControl,
-        preemptiveGeneration: eState.performance.preemptiveGeneration,
-      },
-      vad: {
-        provider: eState.vad.provider,
-        threshold: eState.vad.threshold,
-        minSpeechDuration: eState.vad.minSpeech,
-        minSilenceDuration: eState.vad.minSilence,
-      },
-    };
+    const voiceConfig = voiceStore.listeningConfig;
 
     agent.updateConfig({
       livekit: {
@@ -1359,12 +1340,6 @@ export function useWorkspaceAgentTools() {
         }
         eState.turnDetection.mode = value;
         break;
-      case 'turndetectionmodel':
-        if (value !== 'english' && value !== 'multilingual') {
-          return { success: false, message: t('workspaceAgentTools.turnDetectionModelInvalid') };
-        }
-        eState.turnDetection.model = value;
-        break;
       case 'minendpointingdelay':
         if (typeof value !== 'number')
           return { success: false, message: t('workspaceAgentTools.minEndpointingNum') };
@@ -1652,7 +1627,6 @@ export function useWorkspaceAgentTools() {
       enhancementControls: [
         'turnDetectionEnabled',
         'turnDetectionMode',
-        'turnDetectionModel',
         'minEndpointingDelay',
         'maxEndpointingDelay',
         'interruptionsEnabled',
@@ -2573,6 +2547,8 @@ export function useWorkspaceAgentTools() {
     assistantTools.registerAssistantTools(instance);
     group('google');
     googleWorkspaceTools.registerGoogleWorkspaceTools(instance);
+    group('connectors');
+    connectorTools.registerConnectorTools(instance);
     group('interface');
     hudTools.registerHudTools(instance);
     layoutTools.registerLayoutTools(instance);

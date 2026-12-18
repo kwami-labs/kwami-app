@@ -1,4 +1,4 @@
-import type { Kwami } from 'kwami';
+import type { Kwami, VoicePipelineConfig } from 'kwami';
 
 /**
  * Send a config update whose `updateType` the installed SDK does not name.
@@ -34,7 +34,7 @@ export function sendRawConfigUpdate(
 interface EngineState {
   stt: { provider: string; model: string; language?: string };
   llm: { provider: string; model: string };
-  tts: { provider: string; model: string; voice: string; style?: string };
+  tts: { provider: string; model: string; voice: string; style?: string; tuning?: object };
   realtime: { provider: string; model: string; voice: string; style?: string };
 }
 
@@ -58,5 +58,27 @@ export function engineSwitchFields(state: EngineState): Record<string, unknown> 
     tts_model: state.tts.model,
     tts_voice: state.tts.voice,
     tts_style: state.tts.style ?? '',
+    tts_tuning: state.tts.tuning ?? {},
   };
+}
+
+/**
+ * The voice as the panels have it now: into the SDK's copy, which the next connect
+ * sends, and to a running call at once. The agent rebuilds only what changed, on the
+ * pipeline it is on as well as on a new one.
+ */
+export function pushPipeline(
+  instance: Kwami | null | undefined,
+  connected: boolean,
+  voice: EngineState & { pipelineMode: string; voiceConfig: VoicePipelineConfig },
+): void {
+  if (!instance) return;
+  instance.agent.updateConfig({
+    livekit: { ...instance.agent.getConfig().livekit, voice: voice.voiceConfig },
+  });
+  if (!connected) return;
+  sendRawConfigUpdate(instance, 'pipeline', {
+    pipelineType: voice.pipelineMode,
+    ...engineSwitchFields(voice),
+  });
 }

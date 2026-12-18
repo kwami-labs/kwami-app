@@ -33,7 +33,7 @@ export const TEXT_REALTIME_PREFIXES: Readonly<Record<string, readonly string[]>>
 /** The Live model Live + TTS falls back to when the chosen one cannot. */
 export const HYBRID_DEFAULT = {
   provider: 'openai',
-  model: 'gpt-realtime',
+  model: 'gpt-realtime-2.1',
   voice: 'marin',
 } as const;
 

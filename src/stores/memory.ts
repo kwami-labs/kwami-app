@@ -34,7 +34,7 @@
  * should not be the first.
  */
 import { defineStore } from 'pinia';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { ApiError, api, createRequestGuard, isAbortError } from '@/lib/apiClient';
 import { useAuthStore } from '@/stores/auth';
 import { useWorkspaceStore } from '@/stores/workspace';
@@ -173,6 +173,34 @@ function emptyTranscript(): SessionTranscript {
   };
 }
 
+/** A fact or entity removed on screen whose "undo" may still be open. */
+export interface MemoryDeletion {
+  /** The memory it belongs to, taken when it was removed: the kwami may change since. */
+  owner: string;
+  kind: 'edge' | 'node';
+  uuid: string;
+}
+
+/** On the device, so that closing the page before the undo ran out still deletes it. */
+const DELETIONS_KEY = 'kwami.memory.deletions';
+
+function readDeletions(): MemoryDeletion[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(DELETIONS_KEY) ?? '[]');
+    return Array.isArray(saved) ? saved : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeDeletions(list: MemoryDeletion[]) {
+  try {
+    localStorage.setItem(DELETIONS_KEY, JSON.stringify(list));
+  } catch {
+    // No storage: the undo timer still deletes it while the page is open.
+  }
+}
+
 export const useMemoryStore = defineStore('memory', () => {
   const edges = ref<MemoryEdge[]>([]);
   const nodes = ref<MemoryNodeRecord[]>([]);
@@ -197,7 +225,8 @@ export const useMemoryStore = defineStore('memory', () => {
   const status = ref<MemoryStatus | null>(null);
 
   const communities = ref<Community[]>([]);
-  const duplicates = ref<DuplicatePair[]>([]);
+  /** Null until a scan has answered: "none found" is only true after one. */
+  const duplicates = ref<DuplicatePair[] | null>(null);
 
   const isLoading = ref(false);
   const isLoadingMoreEdges = ref(false);
@@ -253,6 +282,8 @@ export const useMemoryStore = defineStore('memory', () => {
     sessionsError.value = null;
     transcripts.value = {};
     status.value = null;
+    communities.value = [];
+    duplicates.value = null;
   }
 
   /** First page of edges and nodes, the sessions and the status, then the
@@ -282,12 +313,12 @@ export const useMemoryStore = defineStore('memory', () => {
 
       if (!isCurrent()) return;
 
-      edges.value = edgesData.edges || [];
+      edges.value = listed(edgesData.edges);
       edgesTotal.value = edgesData.total ?? edges.value.length;
       edgesHasMore.value = edgesData.has_more ?? false;
       edgesCursor.value = edgesData.next_cursor ?? null;
 
-      nodes.value = nodesData.nodes || [];
+      nodes.value = listed(nodesData.nodes);
       nodesTotal.value = nodesData.total ?? nodes.value.length;
       nodesHasMore.value = nodesData.has_more ?? false;
       nodesCursor.value = nodesData.next_cursor ?? null;
@@ -333,7 +364,7 @@ export const useMemoryStore = defineStore('memory', () => {
         timeoutMs: 30_000,
       });
       if (!isCurrent()) return;
-      edges.value = [...edges.value, ...(data.edges || [])];
+      edges.value = [...edges.value, ...listed<MemoryEdge>(data.edges)];
       edgesTotal.value = data.total ?? edges.value.length;
       edgesHasMore.value = data.has_more ?? false;
       edgesCursor.value = data.next_cursor ?? null;
@@ -357,7 +388,7 @@ export const useMemoryStore = defineStore('memory', () => {
         timeoutMs: 30_000,
       });
       if (!isCurrent()) return;
-      nodes.value = [...nodes.value, ...(data.nodes || [])];
+      nodes.value = [...nodes.value, ...listed<MemoryNodeRecord>(data.nodes)];
       nodesTotal.value = data.total ?? nodes.value.length;
       nodesHasMore.value = data.has_more ?? false;
       nodesCursor.value = data.next_cursor ?? null;
@@ -521,6 +552,38 @@ export const useMemoryStore = defineStore('memory', () => {
     await api.del(`${base()}/node/${uuid}`);
   }
 
+  /** Removed on screen: kept out of every list, also one read while the undo is open. */
+  const removed = new Set<string>();
+
+  function listed<T extends { uuid: string | null }>(items: T[] | undefined): T[] {
+    return (items ?? []).filter((item) => !item.uuid || !removed.has(item.uuid));
+  }
+
+  function queueDeletion(deletion: MemoryDeletion) {
+    removed.add(deletion.uuid);
+    writeDeletions([...readDeletions(), deletion]);
+  }
+
+  function dequeueDeletion(uuid: string) {
+    writeDeletions(readDeletions().filter((d) => d.uuid !== uuid));
+  }
+
+  function cancelDeletion(uuid: string) {
+    removed.delete(uuid);
+    dequeueDeletion(uuid);
+  }
+
+  async function commitDeletion({ owner, kind, uuid }: MemoryDeletion): Promise<void> {
+    try {
+      await api.del(`/memory/${owner}/${kind}/${uuid}`);
+    } catch (e) {
+      removed.delete(uuid);
+      throw e;
+    } finally {
+      dequeueDeletion(uuid);
+    }
+  }
+
   async function deleteAll(): Promise<{ deleted_threads?: number }> {
     isDeleting.value = true;
     try {
@@ -539,11 +602,12 @@ export const useMemoryStore = defineStore('memory', () => {
    */
   async function loadCommunities(): Promise<void> {
     communitiesLoading.value = true;
+    const owner = memoryUserId.value;
     try {
       const data = await api.get<{ communities?: Community[] }>(`${base()}/communities`, {
         timeoutMs: 60_000,
       });
-      communities.value = data.communities || [];
+      if (owner === memoryUserId.value) communities.value = data.communities || [];
     } finally {
       communitiesLoading.value = false;
     }
@@ -551,12 +615,14 @@ export const useMemoryStore = defineStore('memory', () => {
 
   async function loadDuplicates(threshold = 75): Promise<void> {
     duplicatesLoading.value = true;
+    duplicates.value = null;
+    const owner = memoryUserId.value;
     try {
       const data = await api.get<{ duplicates?: DuplicatePair[] }>(`${base()}/duplicates`, {
         query: { threshold },
         timeoutMs: 60_000,
       });
-      duplicates.value = data.duplicates || [];
+      if (owner === memoryUserId.value) duplicates.value = data.duplicates || [];
     } finally {
       duplicatesLoading.value = false;
     }
@@ -578,10 +644,26 @@ export const useMemoryStore = defineStore('memory', () => {
     guard.cancelAll();
     resetData();
     sessionsSupported.value = true;
-    communities.value = [];
-    duplicates.value = [];
+    isLoading.value = false;
+    sessionsLoading.value = false;
     error.value = null;
   }
+
+  // Another kwami, or another person: nothing here is theirs. Without this the voice
+  // recalled the last kwami's facts, and Merge aimed at its entities.
+  watch(
+    memoryUserId,
+    (owner) => {
+      clear();
+      // What a page closed during the undo left to delete.
+      for (const left of readDeletions()) {
+        if (left.owner !== owner) continue;
+        removed.add(left.uuid);
+        commitDeletion(left).catch((e) => console.warn('Could not finish a deletion:', e));
+      }
+    },
+    { immediate: true, flush: 'sync' },
+  );
 
   return {
     edges,
@@ -624,6 +706,9 @@ export const useMemoryStore = defineStore('memory', () => {
     updateNode,
     deleteEdge,
     deleteNode,
+    queueDeletion,
+    cancelDeletion,
+    commitDeletion,
     deleteAll,
     loadCommunities,
     loadDuplicates,

@@ -65,7 +65,6 @@ const learnOptions = computed<Option<CharterConfig['learn']>[]>(() => [
   { id: 'off', label: t('charterPanel.learnOff') },
 ]);
 const greetingOptions = computed<Option<CharterConfig['greeting']>[]>(() => [
-  { id: 'brief_pending', label: t('charterPanel.greetingBriefPending') },
   { id: 'brief', label: t('charterPanel.greetingBrief') },
   { id: 'briefing', label: t('charterPanel.greetingBriefing') },
   { id: 'none', label: t('charterPanel.greetingNone') },
@@ -164,12 +163,13 @@ watch(
 
       <div class="option-group">
         <span class="option-label">{{ t('charterPanel.wit') }}</span>
-        <div class="toggle-group">
+        <div class="toggle-group" role="group" :aria-label="t('charterPanel.wit')">
           <button
             v-for="o in witOptions"
             :key="o.id"
             class="toggle-btn"
             :class="{ active: charter.wit === o.id }"
+            :aria-pressed="charter.wit === o.id"
             @click="patch({ wit: o.id })"
           >
             {{ o.label }}
@@ -179,12 +179,13 @@ watch(
 
       <div class="option-group">
         <span class="option-label">{{ t('charterPanel.pushback') }}</span>
-        <div class="toggle-group">
+        <div class="toggle-group" role="group" :aria-label="t('charterPanel.pushback')">
           <button
             v-for="o in pushbackOptions"
             :key="o.id"
             class="toggle-btn"
             :class="{ active: charter.pushback === o.id }"
+            :aria-pressed="charter.pushback === o.id"
             @click="patch({ pushback: o.id })"
           >
             {{ o.label }}
@@ -194,12 +195,13 @@ watch(
 
       <div class="option-group">
         <span class="option-label">{{ t('charterPanel.watch') }}</span>
-        <div class="chips">
+        <div class="chips" role="group" :aria-label="t('charterPanel.watch')">
           <button
             v-for="topic in CHARTER_WATCH_TOPICS"
             :key="topic"
             class="chip"
             :class="{ active: charter.watch.includes(topic) }"
+            :aria-pressed="charter.watch.includes(topic)"
             @click="toggleWatch(topic)"
           >
             {{ t(watchLabels[topic]) }}
@@ -209,12 +211,13 @@ watch(
 
       <div class="option-group">
         <span class="option-label">{{ t('charterPanel.opinions') }}</span>
-        <div class="toggle-group">
+        <div class="toggle-group" role="group" :aria-label="t('charterPanel.opinions')">
           <button
             v-for="o in opinionOptions"
             :key="o.id"
             class="toggle-btn"
             :class="{ active: charter.opinions === o.id }"
+            :aria-pressed="charter.opinions === o.id"
             @click="patch({ opinions: o.id })"
           >
             {{ o.label }}
@@ -224,12 +227,13 @@ watch(
 
       <div class="option-group">
         <span class="option-label">{{ t('charterPanel.initiative') }}</span>
-        <div class="toggle-group">
+        <div class="toggle-group" role="group" :aria-label="t('charterPanel.initiative')">
           <button
             v-for="o in initiativeOptions"
             :key="o.id"
             class="toggle-btn"
             :class="{ active: charter.initiative === o.id }"
+            :aria-pressed="charter.initiative === o.id"
             @click="patch({ initiative: o.id })"
           >
             {{ o.label }}
@@ -239,12 +243,13 @@ watch(
 
       <div class="option-group">
         <span class="option-label">{{ t('charterPanel.learn') }}</span>
-        <div class="toggle-group">
+        <div class="toggle-group" role="group" :aria-label="t('charterPanel.learn')">
           <button
             v-for="o in learnOptions"
             :key="o.id"
             class="toggle-btn"
             :class="{ active: charter.learn === o.id }"
+            :aria-pressed="charter.learn === o.id"
             @click="patch({ learn: o.id })"
           >
             {{ o.label }}
@@ -254,12 +259,13 @@ watch(
 
       <div class="option-group">
         <span class="option-label">{{ t('charterPanel.greeting') }}</span>
-        <div class="toggle-group wrap">
+        <div class="toggle-group wrap" role="group" :aria-label="t('charterPanel.greeting')">
           <button
             v-for="o in greetingOptions"
             :key="o.id"
             class="toggle-btn"
             :class="{ active: charter.greeting === o.id }"
+            :aria-pressed="charter.greeting === o.id"
             @click="patch({ greeting: o.id })"
           >
             {{ o.label }}
@@ -268,8 +274,9 @@ watch(
       </div>
 
       <div class="option-group">
-        <span class="option-label">{{ t('charterPanel.profile') }}</span>
+        <label class="option-label" for="charter-profile">{{ t('charterPanel.profile') }}</label>
         <textarea
+          id="charter-profile"
           v-model="userProfile"
           rows="6"
           :maxlength="CHARTER_PROFILE_MAX_CHARS"

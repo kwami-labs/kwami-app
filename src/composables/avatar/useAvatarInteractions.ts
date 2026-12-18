@@ -6,6 +6,8 @@
  */
 
 import { useKwami } from '@/composables/useKwami';
+import { useAvatarStore, type RendererType } from '@/stores/avatar';
+import { useAvatarMic } from './useAvatarMic';
 
 // =====================================================
 // TYPES
@@ -22,8 +24,6 @@ export type InteractionAction =
   | 'pulse'
   | 'moveToClick';
 
-export type CursorStyle = 'pointer' | 'grab' | 'crosshair' | 'default';
-
 // =====================================================
 // OPTIONS
 // =====================================================
@@ -37,14 +37,6 @@ export const actionOptions = [
   { label: 'Switch Renderer', value: 'switchRenderer' },
   { label: 'Cycle State', value: 'cycleState' },
   { label: 'Pulse Effect', value: 'pulse' },
-  { label: 'Move to Click', value: 'moveToClick' },
-];
-
-export const cursorOptions = [
-  { label: 'Pointer', value: 'pointer' },
-  { label: 'Grab', value: 'grab' },
-  { label: 'Crosshair', value: 'crosshair' },
-  { label: 'Default', value: 'default' },
 ];
 
 // =====================================================
@@ -54,15 +46,27 @@ export const cursorOptions = [
 export interface UseAvatarInteractionsOptions {
   /** Available renderers for switching */
   renderers?: readonly string[];
-  /** Callback to get the current renderer instance for pulse/moveToClick */
+  /** Callback to get the current renderer instance for pulse */
   getRenderer?: () => unknown | undefined;
 }
 
 export function useAvatarInteractions(options: UseAvatarInteractionsOptions = {}) {
-  const { kwami, switchRenderer } = useKwami();
+  const { kwami, isConnected } = useKwami();
+  const avatarStore = useAvatarStore();
+  const { micActive, startMic, stopMic } = useAvatarMic();
 
   const defaultRenderers = ['blob-xyz', 'black-hole'] as const;
   const renderers = options.renderers ?? defaultRenderers;
+
+  /** In a conversation the microphone is already the agent's, so only the avatar's state moves. */
+  async function setListening(on: boolean): Promise<void> {
+    if (!isConnected.value) {
+      if (on) await startMic();
+      else stopMic();
+      on = micActive.value;
+    }
+    kwami.value?.setState(on ? 'listening' : 'idle');
+  }
 
   /**
    * Execute an interaction action
@@ -75,18 +79,18 @@ export function useAvatarInteractions(options: UseAvatarInteractionsOptions = {}
         // Do nothing
         break;
 
-      case 'toggleListening': {
-        const currentState = kwami.value.getState() || 'idle';
-        kwami.value.setState(currentState === 'listening' ? 'idle' : 'listening');
+      case 'toggleListening':
+        void setListening(
+          isConnected.value ? kwami.value.getState() !== 'listening' : !micActive.value,
+        );
         break;
-      }
 
       case 'startListening':
-        kwami.value.setState('listening');
+        void setListening(true);
         break;
 
       case 'stopListening':
-        kwami.value.setState('idle');
+        void setListening(false);
         break;
 
       case 'randomize':
@@ -94,11 +98,11 @@ export function useAvatarInteractions(options: UseAvatarInteractionsOptions = {}
         break;
 
       case 'switchRenderer': {
-        const renderer = kwami.value.avatar.getRendererType();
-        const currentIdx = renderers.findIndex((r) => r === renderer);
+        const currentIdx = renderers.indexOf(avatarStore.rendererType);
         const nextIdx = (currentIdx + 1) % renderers.length;
         const nextRenderer = renderers[nextIdx] ?? 'blob-xyz';
-        switchRenderer(nextRenderer as Parameters<typeof switchRenderer>[0]);
+        avatarStore.setRendererType(nextRenderer as RendererType);
+        avatarStore.saveSettings();
         break;
       }
 
@@ -123,21 +127,6 @@ export function useAvatarInteractions(options: UseAvatarInteractionsOptions = {}
         }
         break;
       }
-
-      case 'moveToClick': {
-        const renderer = options.getRenderer?.();
-        if (
-          renderer &&
-          typeof (renderer as { moveToPosition?: (x: number, y: number) => void })
-            .moveToPosition === 'function'
-        ) {
-          (renderer as { moveToPosition: (x: number, y: number) => void }).moveToPosition(
-            0.2 + Math.random() * 0.6,
-            0.2 + Math.random() * 0.6,
-          );
-        }
-        break;
-      }
     }
   }
 
@@ -150,7 +139,6 @@ export function useAvatarInteractions(options: UseAvatarInteractionsOptions = {}
 
   return {
     actionOptions,
-    cursorOptions,
     executeAction,
     testAction,
   };

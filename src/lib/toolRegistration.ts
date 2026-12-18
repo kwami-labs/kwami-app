@@ -21,6 +21,7 @@ export const TOOL_GROUPS = [
   'email',
   'calendar',
   'google',
+  'connectors',
   'companions',
   'extras',
   // The agent's own, server-side tools: shown from its tool_inventory report,
@@ -49,6 +50,7 @@ export const OPTIONAL_TOOL_GROUPS: ReadonlySet<ToolGroupId> = new Set<ToolGroupI
   'email',
   'calendar',
   'google',
+  'connectors',
   'companions',
   'extras',
 ]);
@@ -119,10 +121,30 @@ export function registerToolBatch(
   } finally {
     // Also after a registrar throws: the tools that did register must reach a
     // live agent, or it would keep offering the previous set.
-    if (live.isConnected()) {
-      live.agent.syncConfigToBackend('tools', live.tools.getToolDefinitions());
-    }
+    syncToolsSoon(live);
   }
+}
+
+/** Long enough to take in the servers that connect together, too short to notice. */
+const SYNC_MS = 250;
+const syncing = new WeakMap<object, ReturnType<typeof setTimeout>>();
+
+/**
+ * Send a live agent the tool list as it stands, once, after the last change.
+ *
+ * Each MCP server adds its tools when it answers, and the list is ~40 KB: five
+ * servers used to send it five times, and the agent rebuilt its tools each time.
+ */
+export function syncToolsSoon(live: Kwami): void {
+  clearTimeout(syncing.get(live));
+  syncing.set(
+    live,
+    setTimeout(() => {
+      if (live.isConnected()) {
+        live.agent.syncConfigToBackend('tools', live.tools.getToolDefinitions());
+      }
+    }, SYNC_MS),
+  );
 }
 
 /**

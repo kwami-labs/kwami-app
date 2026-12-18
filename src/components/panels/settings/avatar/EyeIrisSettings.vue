@@ -116,8 +116,8 @@ function randomizeProcedural() {
         />
         <BaseSlider
           :label="t('eyeIrisAvatar.scale')"
-          :min="3.5"
-          :max="8"
+          :min="1.5"
+          :max="5"
           :step="0.01"
           v-model="state.scale"
         />

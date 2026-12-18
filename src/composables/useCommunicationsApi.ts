@@ -17,6 +17,7 @@ export interface ChannelRecord {
 
 export interface CallEventRecord {
   id: string;
+  direction?: 'inbound' | 'outbound';
   provider_call_sid?: string | null;
   from_number?: string | null;
   to_number?: string | null;
@@ -26,10 +27,13 @@ export interface CallEventRecord {
 
 export interface MessageEventRecord {
   id: string;
+  channel_id: string;
+  direction?: 'inbound' | 'outbound';
   provider_message_sid?: string | null;
   from_address?: string | null;
   to_address?: string | null;
   provider_status?: string | null;
+  error_message?: string | null;
   body?: string | null;
   created_at: string;
 }
@@ -112,7 +116,6 @@ export async function releaseKwamiPhone(payload: {
 export async function configureWhatsappChannel(payload: {
   channelId: string;
   status?: string;
-  providerSender?: string;
   metadata?: Record<string, unknown>;
 }) {
   return api.post('/channels/whatsapp/configure', payload);

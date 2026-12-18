@@ -80,7 +80,6 @@ describe('voice personas', () => {
     expect(voiceEngine('stt-llm-tts', 'elevenlabs')).toBe('elevenlabs');
     expect(voiceEngine('stt-llm-tts', 'cartesia')).toBe('cartesia');
     expect(voiceEngine('stt-llm-tts', 'deepgram')).toBe('deepgram');
-    expect(voiceEngine('stt-llm-tts', 'openai')).toBe('openai-tts');
     expect(voiceEngine('stt-llm-tts', 'gemini')).toBe('gemini-tts');
     // A LiveKit voice travels as Cartesia: its "v_" id tells the engine.
     expect(voiceEngine('stt-llm-tts', 'cartesia', 'google', JARVIS_LIVEKIT_VOICE)).toBe('livekit');
@@ -348,7 +347,7 @@ describe('voice personas section', () => {
     expect(store.tts).toMatchObject({ provider: 'gemini', voice: 'Aoede' });
   });
 
-  it('puts the character on Cartesia, Deepgram, OpenAI TTS and OpenAI Realtime', async () => {
+  it('puts the character on Cartesia, Deepgram and OpenAI Realtime', async () => {
     const wrapper = mountWithPinia(VoicePersonas, { global: { plugins: [i18n] } });
     const store = useVoiceStore();
     const button = (label: string) =>
@@ -368,19 +367,15 @@ describe('voice personas section', () => {
     await button('Deepgram').trigger('click');
     // A Deepgram Aura voice is a model.
     expect(store.tts).toMatchObject({ provider: 'deepgram', model: 'aura-2-nestor-es' });
-    await button('OpenAI TTS').trigger('click');
-    expect(store.tts).toMatchObject({
-      provider: 'openai',
-      model: 'tts-1',
-      voice: 'onyx',
-    });
+    // OpenAI's speech endpoint stops on 2027-01-06: only its Live engine is offered.
+    expect(button('OpenAI TTS')).toBeUndefined();
     expect(wrapper.findAll('.persona')[0].classes()).toContain('active');
 
     await button('OpenAI Realtime').trigger('click');
     expect(store.pipelineMode).toBe('realtime');
     expect(store.realtime).toMatchObject({
       provider: 'openai',
-      model: 'gpt-realtime',
+      model: 'gpt-realtime-2.1',
       voice: 'cedar',
       style: VOICE_PERSONAS[0].style,
     });
@@ -446,7 +441,7 @@ describe('voice personas section', () => {
 
     expect(store.pipelineMode).toBe('hybrid');
     expect(store.realtime.provider).toBe('openai');
-    expect(store.realtime.model).toBe('gpt-realtime');
+    expect(store.realtime.model).toBe('gpt-realtime-2.1');
     expect(store.tts.provider).toBe('elevenlabs');
     expect(store.tts.voice).toBe(JARVIS_ELEVENLABS_VOICE);
   });

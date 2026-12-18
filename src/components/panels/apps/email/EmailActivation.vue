@@ -38,19 +38,34 @@ const isAvailable = computed(() => {
   return availabilityResult.value?.available === true;
 });
 
+// Only a name known to be taken blocks the button. The check is a hint and can fail;
+// the API decides when it activates.
 const canActivate = computed(
-  () => !validationError.value && isAvailable.value && !emailStore.isActivating,
+  () =>
+    !validationError.value &&
+    availabilityResult.value?.available !== false &&
+    !emailStore.isActivating,
 );
 
-watch(username, (val) => {
-  availabilityResult.value = null;
-  activationError.value = '';
-  if (debounceTimer) clearTimeout(debounceTimer);
-  if (validationError.value) return;
-  debounceTimer = setTimeout(async () => {
-    availabilityResult.value = await emailStore.checkUsername(val);
-  }, 400);
-});
+watch(
+  username,
+  (val) => {
+    availabilityResult.value = null;
+    activationError.value = '';
+    if (debounceTimer) clearTimeout(debounceTimer);
+    if (validationError.value) return;
+    debounceTimer = setTimeout(async () => {
+      try {
+        const result = await emailStore.checkUsername(val);
+        if (val === username.value) availabilityResult.value = result;
+      } catch (e) {
+        console.warn('Failed to check the username:', e);
+      }
+    }, 400);
+  },
+  // The suggested name needs its check too, not only one the user typed.
+  { immediate: true },
+);
 
 async function activate() {
   activationError.value = '';
@@ -58,8 +73,11 @@ async function activate() {
     await emailStore.activateEmail(username.value);
     activationSuccess.value = true;
   } catch (e: unknown) {
-    activationError.value =
-      e instanceof Error && e.message ? e.message : t('email.activation.error');
+    const reason = e instanceof Error ? e.message : '';
+    // The API names its own refusals by key: email.errors.usernameTaken and the like.
+    activationError.value = reason.startsWith('email.errors.')
+      ? t(reason.replace('email.errors.', 'email.activation.'))
+      : reason || t('email.activation.error');
   }
 }
 </script>
@@ -74,9 +92,12 @@ async function activate() {
       </div>
 
       <div class="username-field">
-        <label class="field-label">{{ t('email.activation.chooseUsername') }}</label>
+        <label class="field-label" for="email-username">{{
+          t('email.activation.chooseUsername')
+        }}</label>
         <div class="username-input-row">
           <input
+            id="email-username"
             v-model="username"
             type="text"
             :placeholder="t('email.activation.usernamePlaceholder')"
@@ -111,7 +132,7 @@ async function activate() {
         </div>
       </div>
 
-      <div v-if="activationError" class="activation-error">
+      <div v-if="activationError" class="activation-error" role="alert">
         <iconify-icon icon="ph:warning-circle-fill"></iconify-icon>
         {{ activationError }}
       </div>

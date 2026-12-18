@@ -3,6 +3,7 @@ import { openUrl } from '@tauri-apps/plugin-opener';
 import { api, ApiError } from '@/lib/apiClient';
 import { isTauri } from '@/lib/platform';
 import type { BrainProvider } from '@/lib/brain';
+import { useVoiceStore } from '@/stores/voice';
 
 /**
  * The model accounts this user connected, through the API (`/providers`).
@@ -30,10 +31,15 @@ export async function openExternal(url: string): Promise<void> {
   else window.open(url, '_blank', 'noopener');
 }
 
+/** Heard by `useBrainSync`, so a call in progress uses the key now and not at the next one. */
+export const PROVIDER_KEYS_EVENT = 'kwami:provider_keys';
+const keysChanged = () => window.dispatchEvent(new CustomEvent(PROVIDER_KEYS_EVENT));
+
 export function useProviderConnections() {
   async function refresh(): Promise<void> {
     try {
       connections.value = await api.get<Connections>('/providers');
+      useVoiceStore().applyConnectedKeys(Object.keys(connections.value?.connected ?? {}));
     } catch {
       connections.value = null;
     }
@@ -45,6 +51,7 @@ export function useProviderConnections() {
     } catch (e) {
       return e instanceof ApiError && e.status === 400 ? 'refused' : 'failed';
     }
+    keysChanged();
     await refresh();
     return 'ok';
   }
@@ -57,6 +64,7 @@ export function useProviderConnections() {
 
   async function disconnect(provider: ConnectableProvider): Promise<void> {
     await api.del(`/providers/${provider}`);
+    keysChanged();
     await refresh();
   }
 

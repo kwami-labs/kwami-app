@@ -13,6 +13,7 @@ import {
   type BrainTarget,
 } from '@/lib/brainCloud';
 import { useWorkspaceStore } from '@/stores/workspace';
+import CatalogEmpty from './CatalogEmpty.vue';
 
 /**
  * Where the brain works when nobody is on a call: the PC while it is on, the cloud
@@ -28,6 +29,8 @@ const places = ref<BrainPlaces | null>(null);
 const jobs = ref<BrainJobRow[]>([]);
 const syncItems = ref<BrainSyncRow[]>([]);
 const unavailable = ref(false);
+/** The first look failed. Later ones keep what they had on screen and try again. */
+const failed = ref(false);
 const task = ref('');
 const target = ref<BrainTarget>('auto');
 const sending = ref(false);
@@ -55,10 +58,13 @@ function notThere(e: unknown): boolean {
 async function refresh() {
   try {
     places.value = await brainCloud.places();
+    failed.value = false;
   } catch (e) {
     if (notThere(e)) {
       unavailable.value = true;
       stop();
+    } else {
+      failed.value = !places.value;
     }
     return;
   }
@@ -131,6 +137,13 @@ onUnmounted(stop);
 <template>
   <div class="cloud">
     <p v-if="unavailable" class="hint">{{ t('brainCloud.unavailable') }}</p>
+    <CatalogEmpty
+      v-else-if="failed"
+      icon="ph:cloud-slash-duotone"
+      :text="t('brainCloud.loadFailed')"
+      failed
+      @retry="refresh"
+    />
     <template v-else>
       <p class="hint">{{ t('brainCloud.hint') }}</p>
 

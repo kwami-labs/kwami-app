@@ -133,6 +133,7 @@ describe('switching a group off', () => {
     };
 
   it('keeps the group out of the registry and takes back what was there', () => {
+    vi.useFakeTimers();
     const k = live();
     registerToolBatch(k as unknown as Kwami, fill(), () => {});
     expect([...k.registry.keys()]).toEqual(['send_email', 'set_theme']);
@@ -146,8 +147,11 @@ describe('switching a group off', () => {
     expect([...k.registry.keys()]).toEqual(['set_theme']);
     expect(k.agent.unregisterTool).toHaveBeenCalledWith('send_email');
     expect(skipped).toEqual(['send_email']);
-    // One sync with the smaller list.
-    expect(k.agent.syncConfigToBackend.mock.calls.at(-1)?.[1]).toHaveLength(1);
+    // One sync for both batches, with the smaller list.
+    vi.runAllTimers();
+    vi.useRealTimers();
+    expect(k.agent.syncConfigToBackend).toHaveBeenCalledOnce();
+    expect(k.agent.syncConfigToBackend.mock.calls[0]?.[1]).toHaveLength(1);
   });
 
   it('is saved per kwami, for the app groups that may be switched off only', () => {

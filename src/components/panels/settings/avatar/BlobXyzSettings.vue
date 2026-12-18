@@ -17,11 +17,7 @@ import {
   randomBlobTouch,
 } from 'kwami';
 import { useColorPalettes, type PaletteType } from '@/composables/avatar/useColorPalettes';
-import {
-  useAvatarInteractions,
-  actionOptions,
-  cursorOptions,
-} from '@/composables/avatar/useAvatarInteractions';
+import { useAvatarInteractions, actionOptions } from '@/composables/avatar/useAvatarInteractions';
 import PanelSection from '@/components/ui/PanelSection.vue';
 import BaseSlider from '@/components/ui/BaseSlider.vue';
 import BaseToggle from '@/components/ui/BaseToggle.vue';
@@ -48,7 +44,7 @@ function getBlob() {
   return kwami.value?.avatar.getBlob();
 }
 
-const { executeAction, testAction } = useAvatarInteractions({
+const { testAction } = useAvatarInteractions({
   getRenderer: getBlob,
 });
 
@@ -139,9 +135,6 @@ const selectedSkinLabel = computed(() =>
 
 const localizedActionOptions = computed(() =>
   actionOptions.map((o) => ({ ...o, label: t(`avatarActions.${o.value}`) })),
-);
-const localizedCursorOptions = computed(() =>
-  cursorOptions.map((o) => ({ ...o, label: t(`avatarCursors.${o.value}`) })),
 );
 
 function setSkinFilter(filter: SkinFilter) {
@@ -276,41 +269,6 @@ watch(
       shape.value.position.z = val;
     }
   },
-);
-
-// =====================================================
-// INTERACTION WATCHERS (sync to blob instance)
-// =====================================================
-
-watch(
-  clickEvents,
-  (config) => {
-    const blob = getBlob();
-    if (!blob) return;
-
-    blob.onClick =
-      config.click.enabled && config.click.action !== 'none'
-        ? () => executeAction(config.click.action)
-        : () => {};
-
-    blob.onDoubleClick =
-      config.doubleClick.enabled && config.doubleClick.action !== 'none'
-        ? () => executeAction(config.doubleClick.action)
-        : () => {};
-
-    if (config.rightClick.enabled && config.rightClick.action !== 'none') {
-      blob.setRightClickCallback(() => executeAction(config.rightClick.action));
-    } else {
-      blob.setRightClickCallback(() => {});
-    }
-
-    if (config.doubleRightClick.enabled && config.doubleRightClick.action !== 'none') {
-      blob.setDoubleRightClickCallback(() => executeAction(config.doubleRightClick.action));
-    } else {
-      blob.setDoubleRightClickCallback(() => {});
-    }
-  },
-  { deep: true, immediate: true },
 );
 
 // =====================================================
@@ -469,7 +427,7 @@ const skinGradient = computed(() => {
     <BaseSlider
       :label="t('blobAvatar.scale')"
       :min="0.5"
-      :max="10"
+      :max="5"
       :step="0.1"
       v-model="shape.scale"
     />
@@ -827,54 +785,6 @@ const skinGradient = computed(() => {
         >
           <iconify-icon icon="ph:play-fill"></iconify-icon>
         </button>
-      </div>
-    </div>
-  </PanelSection>
-
-  <!-- ==================== HOVER EFFECTS ==================== -->
-  <PanelSection :title="t('blobAvatar.hoverEffects')" icon="ph:cursor-duotone" collapsible>
-    <p class="section-desc">{{ t('blobAvatar.hoverEffectsDesc') }}</p>
-    <div class="interaction-row">
-      <div class="interaction-header">
-        <iconify-icon icon="ph:cursor-duotone"></iconify-icon>
-        <span>{{ t('blobAvatar.enableHover') }}</span>
-        <BaseToggle v-model="cursorTouch.hover.enabled" size="sm" />
-      </div>
-      <div class="interaction-config" v-if="cursorTouch.hover.enabled">
-        <BaseToggle
-          :label="t('blobAvatar.highlight')"
-          v-model="cursorTouch.hover.highlightOnHover"
-        />
-        <BaseSelect
-          :label="t('blobAvatar.cursor')"
-          v-model="cursorTouch.hover.cursorStyle"
-          :options="localizedCursorOptions"
-        />
-      </div>
-    </div>
-  </PanelSection>
-
-  <!-- ==================== DRAG INTERACTION ==================== -->
-  <PanelSection
-    :title="t('blobAvatar.dragInteraction')"
-    icon="ph:hand-grabbing-duotone"
-    collapsible
-  >
-    <p class="section-desc">{{ t('blobAvatar.dragInteractionDesc') }}</p>
-    <div class="interaction-row">
-      <div class="interaction-header">
-        <iconify-icon icon="ph:hand-grabbing-duotone"></iconify-icon>
-        <span>{{ t('blobAvatar.enableDrag') }}</span>
-        <BaseToggle v-model="cursorTouch.drag.enabled" size="sm" />
-      </div>
-      <div class="interaction-config" v-if="cursorTouch.drag.enabled">
-        <BaseSlider
-          :label="t('blobAvatar.sensitivity')"
-          :min="0.1"
-          :max="3"
-          :step="0.1"
-          v-model="cursorTouch.drag.sensitivity"
-        />
       </div>
     </div>
   </PanelSection>

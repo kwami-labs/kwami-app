@@ -5,9 +5,10 @@
  * Extracts all watcher logic from AvatarPanel.vue for better separation of concerns.
  */
 
-import { watch as vueWatch, type Ref } from 'vue';
+import { watch, type Ref } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useBlobXyzStore } from '@/stores/avatar.blob-xyz';
+import { useAvatarInteractions, type InteractionAction } from '../useAvatarInteractions';
 
 // Local type for Kwami instance (avoid external dependency)
 type KwamiInstance = ReturnType<typeof import('@/composables/useKwami').useKwami>['kwami']['value'];
@@ -17,14 +18,6 @@ type KwamiInstance = ReturnType<typeof import('@/composables/useKwami').useKwami
 // =====================================================
 
 export interface UseBlobXyzSyncOptions {
-  /**
-   * Register the reactive store -> renderer watchers. Defaults to true.
-   *
-   * Pass false when the caller only needs syncFromKwami/applyToKwami; App.vue
-   * already owns the always-on watcher set, and AvatarPanel instantiating them
-   * again doubled every setter call while the panel was open.
-   */
-  registerWatchers?: boolean;
   /** Reactive reference to the Kwami instance */
   kwami: Ref<KwamiInstance>;
   /** Function to get the blob renderer instance */
@@ -38,15 +31,10 @@ export interface UseBlobXyzSyncOptions {
 // =====================================================
 
 export function useBlobXyzSync(options: UseBlobXyzSyncOptions) {
-  const { registerWatchers = true } = options;
-  // A no-op stand-in keeps the ~25 watch() call sites below unchanged.
-  const watch: typeof vueWatch = registerWatchers
-    ? vueWatch
-    : ((() => () => {}) as unknown as typeof vueWatch);
-
   const { kwami, getBlob } = options;
   const blobStore = useBlobXyzStore();
-  const { skin, shape, animation, cursorTouch, audio } = storeToRefs(blobStore);
+  const { skin, shape, animation, clickEvents, cursorTouch, audio } = storeToRefs(blobStore);
+  const { executeAction } = useAvatarInteractions({ getRenderer: getBlob });
 
   // =====================================================
   // SKIN WATCHERS
@@ -96,11 +84,6 @@ export function useBlobXyzSync(options: UseBlobXyzSyncOptions) {
   // =====================================================
   // SHAPE WATCHERS
   // =====================================================
-
-  watch(
-    () => shape.value.scale,
-    (v) => kwami.value?.avatar.setScale(v),
-  );
 
   watch(
     () => shape.value.spikes,
@@ -186,6 +169,26 @@ export function useBlobXyzSync(options: UseBlobXyzSyncOptions) {
   );
 
   // =====================================================
+  // CLICK ACTIONS
+  // =====================================================
+
+  function applyClicks(): void {
+    const b = getBlob();
+    if (!b) return;
+    const { click, doubleClick, rightClick, doubleRightClick } = clickEvents.value;
+    const run = (event: { enabled: boolean; action: InteractionAction }) => () => {
+      if (event.enabled) void executeAction(event.action);
+    };
+    // Without a handler of ours the blob ripples where it was clicked, not at its centre.
+    b.onClick = click.enabled && click.action === 'pulse' ? undefined : run(click);
+    b.onDoubleClick = run(doubleClick);
+    b.setRightClickCallback(run(rightClick));
+    b.setDoubleRightClickCallback(run(doubleRightClick));
+  }
+
+  watch(clickEvents, applyClicks, { deep: true });
+
+  // =====================================================
   // AUDIO WATCHERS
   // =====================================================
 
@@ -210,28 +213,6 @@ export function useBlobXyzSync(options: UseBlobXyzSyncOptions) {
   );
 
   // =====================================================
-  // SYNC FROM KWAMI
-  // =====================================================
-
-  function syncFromKwami(): void {
-    const blobInstance = getBlob();
-    if (!blobInstance) return;
-    blobStore.syncFromKwami(blobInstance);
-    // Sync mesh rotation (visual orientation from user drag) into store so opening the avatar panel doesn't overwrite it
-    const mesh = blobInstance.getMesh();
-    if (mesh) {
-      const radToDeg = (rad: number) => (rad * 180) / Math.PI;
-      const x = radToDeg(mesh.rotation.x);
-      const y = radToDeg(mesh.rotation.y);
-      const z = radToDeg(mesh.rotation.z);
-      const normalize = (d: number) => ((d % 360) + 360) % 360;
-      shape.value.position.x = Math.round(normalize(x));
-      shape.value.position.y = Math.round(normalize(y));
-      shape.value.position.z = Math.round(normalize(z));
-    }
-  }
-
-  // =====================================================
   // APPLY TO KWAMI
   // =====================================================
 
@@ -254,7 +235,7 @@ export function useBlobXyzSync(options: UseBlobXyzSyncOptions) {
     b.setResolution(skin.value.resolution);
 
     // Shape
-    kwami.value.avatar.setScale(shape.value.scale);
+    // Not the scale: App.vue frames the avatar, which caps it to the screen.
     b.setSpikes(shape.value.spikes.x, shape.value.spikes.y, shape.value.spikes.z);
     b.setAmplitude(shape.value.amplitude.x, shape.value.amplitude.y, shape.value.amplitude.z);
 
@@ -283,6 +264,7 @@ export function useBlobXyzSync(options: UseBlobXyzSyncOptions) {
     b.setMaxTouchPoints(cursorTouch.value.touch.maxPoints);
     b.setCursorFollowEnabled(cursorTouch.value.cursorFollow.enabled);
     b.setCursorFollowSensitivity(cursorTouch.value.cursorFollow.sensitivity);
+    applyClicks();
 
     // Audio
     if (b.audioEffects) {
@@ -300,7 +282,6 @@ export function useBlobXyzSync(options: UseBlobXyzSyncOptions) {
   }
 
   return {
-    syncFromKwami,
     applyToKwami,
   };
 }

@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { panelIcons } from '@/constants/panel-icons';
 import { useKwami } from '@/composables/useKwami';
 import PanelHeaderControls from '@/components/ui/PanelHeaderControls.vue';
+import { currentBuild } from '@/lib/appUpdate';
 
 import { Kwami } from 'kwami';
 
@@ -15,6 +16,8 @@ const currentState = ref('idle');
 const isConnected = ref(false);
 const fps = ref(0);
 const version = ref('v0.0.0'); // Default
+const build = currentBuild();
+const REPO_URL = 'https://github.com/kwami-labs/kwami-app';
 
 // FPS Counter
 let frames = 0;
@@ -151,7 +154,7 @@ onUnmounted(() => {
           </div>
           <div class="version-row">
             <span>{{ t('infoPanel.app') }}</span>
-            <span class="version-badge">v1.0.0</span>
+            <span class="version-badge">{{ build.sha }}</span>
           </div>
         </div>
       </section>
@@ -286,11 +289,15 @@ onUnmounted(() => {
           {{ t('infoPanel.aboutText') }}
         </p>
         <div class="about-links">
-          <a href="#" class="about-link"
+          <a :href="REPO_URL" target="_blank" rel="noopener noreferrer" class="about-link"
             ><iconify-icon icon="ph:github-logo-duotone"></iconify-icon>
             {{ t('infoPanel.github') }}</a
           >
-          <a href="#" class="about-link"
+          <a
+            :href="`${REPO_URL}/tree/main/docs`"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="about-link"
             ><iconify-icon icon="ph:book-open-duotone"></iconify-icon> {{ t('infoPanel.docs') }}</a
           >
         </div>

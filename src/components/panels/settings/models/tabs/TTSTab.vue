@@ -9,6 +9,7 @@ import type { TTSProvider } from 'kwami';
 import { voiceKeyName, voiceProviderHasKey } from '@/lib/brain';
 import { mergeModels, voiceProviderServed } from '@/lib/voiceCatalog';
 import PanelSection from '@/components/ui/PanelSection.vue';
+import CatalogEmpty from '../CatalogEmpty.vue';
 import TTSModelCard from '@/components/ui/TTSModelCard.vue';
 import ModelVoicePicker from '../ModelVoicePicker.vue';
 import { modelVoiceKey, sameTtsModel, voiceAfterModelChange } from '@/lib/voiceChoice';
@@ -18,6 +19,7 @@ const {
   fetchTTSPluginModels,
   ttsInferenceModels,
   ttsPluginModels,
+  ttsError,
   isLoading,
 } = useModelsApi();
 const { t } = useI18n();
@@ -67,8 +69,10 @@ function handleAccordionToggle(sectionId: string | undefined, wasCollapsed: bool
   }
 }
 
+const loadModels = () => Promise.all([fetchTTSInferenceModels(), fetchTTSPluginModels()]);
+
 onMounted(async () => {
-  await Promise.all([fetchTTSInferenceModels(), fetchTTSPluginModels()]);
+  await loadModels();
   if (expandedProvider.value === null) {
     expandSelectedProvider();
   }
@@ -310,10 +314,13 @@ watch(
         </div>
       </template>
 
-      <div v-if="!hasInferenceModels" class="empty-state">
-        <iconify-icon icon="lucide:audio-lines"></iconify-icon>
-        <span>{{ t('modelTabs.noModelsAvailable') }}</span>
-      </div>
+      <CatalogEmpty
+        v-if="ttsError || !hasInferenceModels"
+        icon="lucide:audio-lines"
+        :text="t(ttsError ? 'modelTabs.loadFailed' : 'modelTabs.noModelsAvailable')"
+        :failed="!!ttsError"
+        @retry="loadModels"
+      />
     </template>
   </div>
 </template>

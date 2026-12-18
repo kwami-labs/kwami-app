@@ -15,6 +15,7 @@ import {
   type BrainTarget,
 } from '@/lib/brainCloud';
 import { useWorkspaceStore } from '@/stores/workspace';
+import CatalogEmpty from './CatalogEmpty.vue';
 
 /**
  * The user's agents: specialists the brain hands work to by name, run from here or
@@ -28,6 +29,8 @@ const agents = ref<BrainAgent[]>([]);
 const models = ref<string[]>([]);
 const tools = ref<string[]>([]);
 const unavailable = ref(false);
+/** They could not be listed, and none ever were: not the same as having none. */
+const failed = ref(false);
 const editing = ref<string | null>(null);
 const draft = ref<BrainAgentFields>(blank());
 const runTask = ref<Record<string, string>>({});
@@ -68,8 +71,10 @@ async function load() {
     agents.value = listed.agents;
     models.value = listed.models;
     tools.value = listed.tools;
+    failed.value = false;
   } catch (e) {
     if (ApiError.is(e) && (e.status === 404 || e.status === 503)) unavailable.value = true;
+    else failed.value = !models.value.length;
   }
 }
 
@@ -148,6 +153,8 @@ async function schedule(agent: BrainAgent) {
       title: agent.name,
       recurrence: 'daily',
       local_time: time,
+      // Whoever is travelling means eight o'clock where they are.
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       agent_id: agent.id,
       target: agent.target,
     });
@@ -163,6 +170,13 @@ onMounted(() => void load());
 <template>
   <div class="agents">
     <p v-if="unavailable" class="hint">{{ t('brainAgents.unavailable') }}</p>
+    <CatalogEmpty
+      v-else-if="failed"
+      icon="ph:robot-duotone"
+      :text="t('brainAgents.loadFailed')"
+      failed
+      @retry="load"
+    />
     <template v-else>
       <p class="hint">{{ t('brainAgents.hint') }}</p>
       <p v-if="!agents.length && editing !== 'new'" class="hint">{{ t('brainAgents.empty') }}</p>

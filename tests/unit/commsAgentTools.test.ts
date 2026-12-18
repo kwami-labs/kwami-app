@@ -146,6 +146,7 @@ describe('registration', () => {
       'search_phone_numbers',
       'send_sms',
       'send_whatsapp_message',
+      'read_messages',
       'place_call',
       'list_contacts',
       'find_contact',
@@ -182,18 +183,14 @@ describe('recipient resolution', () => {
     // Resolving a literal number against contacts would let a partial digit
     // match silently rewrite the recipient.
     expect(store.fetchContacts).not.toHaveBeenCalled();
-    expect(api.sendSms).toHaveBeenCalledWith(
-      expect.objectContaining({ toNumber: '+15559876543' }),
-    );
+    expect(api.sendSms).toHaveBeenCalledWith(expect.objectContaining({ toNumber: '+15559876543' }));
   });
 
   it('resolves a name to that contact number', async () => {
     seedContacts([contact({ display_name: 'Ana', phone_number: '+15551112222' })]);
     const result = await call('send_sms', { to: 'Ana', body: 'hi' });
     expect(result.success).toBe(true);
-    expect(api.sendSms).toHaveBeenCalledWith(
-      expect.objectContaining({ toNumber: '+15551112222' }),
-    );
+    expect(api.sendSms).toHaveBeenCalledWith(expect.objectContaining({ toNumber: '+15551112222' }));
   });
 
   it('refuses rather than picking when two contacts match', async () => {
@@ -231,9 +228,7 @@ describe('recipient resolution', () => {
       contact({ display_name: 'Ana', phone_number: '+1111', whatsapp_address: '+9999' }),
     ]);
     await call('send_whatsapp_message', { to: 'Ana', body: 'hi' });
-    expect(api.sendWhatsapp).toHaveBeenCalledWith(
-      expect.objectContaining({ toNumber: '+9999' }),
-    );
+    expect(api.sendWhatsapp).toHaveBeenCalledWith(expect.objectContaining({ toNumber: '+9999' }));
   });
 });
 
@@ -381,6 +376,42 @@ describe('contacts', () => {
   });
 });
 
+describe('reading messages', () => {
+  it('gives the newest first, by name, and only what was asked for', async () => {
+    seedContacts([contact({ display_name: 'Ana', phone_number: '+34 600 111 222' })]);
+    const message = (over: object) => ({
+      id: 'm',
+      channel_id: 'c1',
+      direction: 'inbound',
+      ...over,
+    });
+    api.channels.mockResolvedValueOnce({
+      events: {
+        calls: [],
+        messages: [
+          message({ from_address: '+15550009999', body: 'old', created_at: '2026-12-01' }),
+          message({
+            from_address: 'whatsapp:+34600111222',
+            body: 'hola',
+            created_at: '2026-12-03',
+          }),
+          message({
+            direction: 'outbound',
+            to_address: 'whatsapp:+34600111222',
+            body: 'voy',
+            created_at: '2026-12-04',
+          }),
+        ],
+      },
+    } as never);
+    const out = await call('read_messages', { channel: 'whatsapp', person: 'ana' });
+    expect(out.messages).toMatchObject([
+      { to: 'Ana', text: 'voy' },
+      { from: 'Ana', text: 'hola', number: '+34600111222' },
+    ]);
+  });
+});
+
 describe('channels and numbers', () => {
   it('lists the connected channels', async () => {
     const result = await call('list_phone_channels');
@@ -433,8 +464,16 @@ describe('locale messages', () => {
       for (const key of leafKeys(bundle)) {
         expect(() =>
           i18n.global.t(key, {
-            name: 'x', tail: '1234', list: 'x', error: 'x', count: 1, channel: 'sms',
-            recipient: 'x', text: 'x', number: 'x', phone: 'x',
+            name: 'x',
+            tail: '1234',
+            list: 'x',
+            error: 'x',
+            count: 1,
+            channel: 'sms',
+            recipient: 'x',
+            text: 'x',
+            number: 'x',
+            phone: 'x',
           }),
         ).not.toThrow();
       }
