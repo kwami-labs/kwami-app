@@ -1,5 +1,7 @@
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
+import { useToast } from 'vue-toastification';
+import { i18n } from '@/i18n';
 import {
   fetchBalance,
   fetchPacks,
@@ -25,6 +27,20 @@ export function energyToMinutes(energy: number): number {
   return Math.floor(energy / ENERGY_PER_VOICE_MINUTE);
 }
 
+/** What had been bought before leaving for Stripe, to know when the new purchase arrives. */
+const PURCHASED_BEFORE_KEY = 'kwami:purchased-before';
+const PAYMENT_CHECK_MS = 2000;
+const PAYMENT_CHECKS = 10;
+
+const PAGE_SIZE = 50;
+
+/** One more page at the end. Rows that moved onto it since the last one are not repeated. */
+function withPage<T extends { id: string }>(rows: T[], page: T[], offset: number): T[] {
+  if (offset === 0) return page;
+  const known = new Set(rows.map((row) => row.id));
+  return [...rows, ...page.filter((row) => !known.has(row.id))];
+}
+
 export const useCreditsStore = defineStore('credits', () => {
   // ---------------------------------------------------------------------------
   // State
@@ -35,6 +51,8 @@ export const useCreditsStore = defineStore('credits', () => {
   const packs = ref<CreditPack[]>([]);
   const transactions = ref<CreditTransaction[]>([]);
   const usageLogs = ref<CreditUsageLog[]>([]);
+  const hasMoreTransactions = ref(false);
+  const hasMoreUsage = ref(false);
   const loading = ref(false);
   const error = ref<string | null>(null);
 
@@ -88,17 +106,20 @@ export const useCreditsStore = defineStore('credits', () => {
   async function loadPacks() {
     try {
       packs.value = await fetchPacks();
+      error.value = null;
     } catch (e) {
+      error.value = (e as Error).message;
       console.error('Failed to load credit packs:', e);
     }
   }
 
-  async function loadTransactions(limit = 50, offset = 0) {
+  async function loadTransactions(limit = PAGE_SIZE, offset = 0) {
     loading.value = true;
     error.value = null;
     try {
       const data = await fetchTransactions(limit, offset);
-      transactions.value = data.transactions;
+      transactions.value = withPage(transactions.value, data.transactions, offset);
+      hasMoreTransactions.value = data.transactions.length === limit;
     } catch (e) {
       error.value = (e as Error).message;
     } finally {
@@ -106,12 +127,13 @@ export const useCreditsStore = defineStore('credits', () => {
     }
   }
 
-  async function loadUsageLogs(limit = 50, offset = 0, sessionId?: string) {
+  async function loadUsageLogs(limit = PAGE_SIZE, offset = 0, sessionId?: string) {
     loading.value = true;
     error.value = null;
     try {
       const data = await fetchUsageLogs(limit, offset, sessionId);
-      usageLogs.value = data.logs;
+      usageLogs.value = withPage(usageLogs.value, data.logs, offset);
+      hasMoreUsage.value = data.logs.length === limit;
     } catch (e) {
       error.value = (e as Error).message;
     } finally {
@@ -129,12 +151,35 @@ export const useCreditsStore = defineStore('credits', () => {
         currentUrl + (currentUrl.includes('?') ? '&' : '?') + 'payment=success',
         currentUrl + (currentUrl.includes('?') ? '&' : '?') + 'payment=cancelled',
       );
+      sessionStorage.setItem(PURCHASED_BEFORE_KEY, String(balance.value?.lifetime_purchased ?? ''));
       // Redirect to Stripe Checkout
       window.location.href = checkoutUrl;
     } catch (e) {
       error.value = (e as Error).message;
       loading.value = false;
     }
+  }
+
+  /**
+   * Back from a paid checkout. Stripe's webhook adds the energy and can come after the
+   * person does, so the balance is asked for until the purchase shows.
+   */
+  async function waitForPurchase() {
+    const toast = useToast();
+    const saved = sessionStorage.getItem(PURCHASED_BEFORE_KEY);
+    sessionStorage.removeItem(PURCHASED_BEFORE_KEY);
+    // Nothing to compare with: no amount can be called the new one.
+    const before = saved ? Number(saved) : Infinity;
+    for (let check = 0; ; check++) {
+      if ((balance.value?.lifetime_purchased ?? 0) > before) {
+        toast.success(i18n.global.t('energyPanel.paymentDone'));
+        return;
+      }
+      if (check === PAYMENT_CHECKS || before === Infinity) break;
+      await new Promise((resolve) => setTimeout(resolve, PAYMENT_CHECK_MS));
+      await loadBalance();
+    }
+    toast.info(i18n.global.t('energyPanel.paymentPending'));
   }
 
   /**
@@ -146,21 +191,16 @@ export const useCreditsStore = defineStore('credits', () => {
     // Check for payment return
     const urlParams = new URLSearchParams(window.location.search);
     const paymentStatus = urlParams.get('payment');
-    if (paymentStatus === 'success') {
-      // Refresh balance after successful payment
-      await loadBalance();
-      // Clean up URL
-      urlParams.delete('payment');
-      const cleanUrl = urlParams.toString()
-        ? `${window.location.pathname}?${urlParams}`
-        : window.location.pathname;
-      window.history.replaceState({}, '', cleanUrl);
-    } else if (paymentStatus === 'cancelled') {
-      urlParams.delete('payment');
-      const cleanUrl = urlParams.toString()
-        ? `${window.location.pathname}?${urlParams}`
-        : window.location.pathname;
-      window.history.replaceState({}, '', cleanUrl);
+    if (!paymentStatus) return;
+    // Cleaned first, so a reload while waiting does not announce the payment again.
+    urlParams.delete('payment');
+    const cleanUrl = urlParams.toString()
+      ? `${window.location.pathname}?${urlParams}`
+      : window.location.pathname;
+    window.history.replaceState({}, '', cleanUrl);
+    if (paymentStatus === 'success') await waitForPurchase();
+    else if (paymentStatus === 'cancelled') {
+      useToast().info(i18n.global.t('energyPanel.paymentCancelled'));
     }
   }
 
@@ -171,6 +211,8 @@ export const useCreditsStore = defineStore('credits', () => {
     packs,
     transactions,
     usageLogs,
+    hasMoreTransactions,
+    hasMoreUsage,
     loading,
     error,
     // Getters

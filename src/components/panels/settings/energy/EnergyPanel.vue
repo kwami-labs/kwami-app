@@ -20,12 +20,9 @@ onMounted(async () => {
 
 async function switchTab(tab: 'buy' | 'history' | 'usage') {
   activeTab.value = tab;
-  if (tab === 'history' && creditsStore.transactions.length === 0) {
-    await creditsStore.loadTransactions();
-  }
-  if (tab === 'usage' && creditsStore.usageLogs.length === 0) {
-    await creditsStore.loadUsageLogs();
-  }
+  // Asked every time: what was spent since the last look belongs on the list.
+  if (tab === 'history') await creditsStore.loadTransactions();
+  if (tab === 'usage') await creditsStore.loadUsageLogs();
 }
 
 function formatDate(dateStr: string): string {
@@ -267,7 +264,10 @@ function packIcon(packId: string): string {
 
       <!-- History Tab -->
       <PanelSection v-if="activeTab === 'history'" :title="t('energyPanel.transactionHistory')">
-        <div v-if="creditsStore.loading" class="loading-state">
+        <div
+          v-if="creditsStore.loading && creditsStore.transactions.length === 0"
+          class="loading-state"
+        >
           <iconify-icon icon="ph:spinner-gap-bold" class="spin"></iconify-icon>
           {{ t('energyPanel.loading') }}
         </div>
@@ -290,11 +290,12 @@ function packIcon(packId: string): string {
           </div>
         </div>
         <BaseButton
-          v-if="creditsStore.transactions.length >= 50"
+          v-if="creditsStore.hasMoreTransactions"
           variant="ghost"
           size="sm"
           block
-          @click="creditsStore.loadTransactions(50, creditsStore.transactions.length)"
+          :loading="creditsStore.loading"
+          @click="creditsStore.loadTransactions(undefined, creditsStore.transactions.length)"
         >
           {{ t('energyPanel.loadMore') }}
         </BaseButton>
@@ -302,7 +303,10 @@ function packIcon(packId: string): string {
 
       <!-- Usage Tab -->
       <PanelSection v-if="activeTab === 'usage'" :title="t('energyPanel.energyConsumption')">
-        <div v-if="creditsStore.loading" class="loading-state">
+        <div
+          v-if="creditsStore.loading && creditsStore.usageLogs.length === 0"
+          class="loading-state"
+        >
           <iconify-icon icon="ph:spinner-gap-bold" class="spin"></iconify-icon>
           {{ t('energyPanel.loading') }}
         </div>
@@ -329,6 +333,16 @@ function packIcon(packId: string): string {
             </div>
           </div>
         </div>
+        <BaseButton
+          v-if="creditsStore.hasMoreUsage"
+          variant="ghost"
+          size="sm"
+          block
+          :loading="creditsStore.loading"
+          @click="creditsStore.loadUsageLogs(undefined, creditsStore.usageLogs.length)"
+        >
+          {{ t('energyPanel.loadMore') }}
+        </BaseButton>
       </PanelSection>
     </div>
   </div>
