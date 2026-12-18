@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { EmailConversation } from '@/stores/email';
+import { messageText, type EmailConversation } from '@/stores/email';
 
 const props = defineProps<{ conversation: EmailConversation }>();
 const emit = defineEmits<{ (e: 'select', address: string): void }>();
@@ -42,7 +42,7 @@ const lastSnippet = computed(() => {
   const msg = props.conversation.lastMessage;
   const prefix = msg.direction === 'outbound' ? `${t('email.thread.you')}: ` : '';
   const subj = (msg.subject || '').trim();
-  const body = (msg.body_text || '').trim();
+  const body = messageText(msg).trim();
   let line: string;
   if (subj && body) line = `${subj} — ${prefix}${body.slice(0, 72)}`;
   else if (subj) line = `${prefix}${subj}`.trim();

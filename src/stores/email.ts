@@ -79,12 +79,42 @@ export function peerDisplayName(msgs: EmailMessage[], canonical: string): string
   return local || canonical;
 }
 
+/**
+ * What a message says, as plain text. Mail that only came as HTML is read through an inert
+ * document (nothing in it runs or loads); a link keeps its address, since the words on it
+ * may claim another one.
+ */
+export function messageText(msg: Pick<EmailMessage, 'body_text' | 'body_html'>): string {
+  if (msg.body_text?.trim()) return msg.body_text;
+  if (!msg.body_html?.trim()) return '';
+  const doc = new DOMParser().parseFromString(msg.body_html, 'text/html');
+  doc.querySelectorAll('style, script, title').forEach((el) => el.remove());
+  doc.querySelectorAll('a[href^="http"]').forEach((a) => {
+    const href = a.getAttribute('href') ?? '';
+    if (!a.textContent?.includes(href)) a.append(` (${href})`);
+  });
+  doc.querySelectorAll('br, p, div, tr, li, h1, h2, h3, h4').forEach((el) => el.after('\n'));
+  return (doc.body.textContent ?? '')
+    .replace(/[^\S\n]+/g, ' ')
+    .replace(/ ?\n ?/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/** What one `/email/inbox` page holds: a full one means there may be more behind it. */
+const INBOX_PAGE_SIZE = 30;
+
 export const useEmailStore = defineStore('email', () => {
   const account = ref<EmailAccount | null>(null);
   const messages = ref<EmailMessage[]>([]);
   const activeCategory = ref<EmailCategory>('all');
   const unreadCounts = ref<Record<string, number>>({});
   const selectedMessageId = ref<string | null>(null);
+  /** Set when the API could not be asked, which is neither "not activated" nor "empty". */
+  const accountError = ref('');
+  const inboxError = ref('');
+  const hasMore = ref(false);
+  let inboxPage = 1;
 
   const isLoading = ref(false);
   const isActivating = ref(false);
@@ -172,6 +202,7 @@ export const useEmailStore = defineStore('email', () => {
       return;
     }
     account.value = accountByKwami.value[kwamiId] ?? null;
+    accountError.value = '';
     const { signal, isCurrent } = guard.begin('account');
     try {
       const data = await api.get<{ account: EmailAccount | null }>('/email/account', {
@@ -182,11 +213,10 @@ export const useEmailStore = defineStore('email', () => {
       accountByKwami.value[kwamiId] = data.account;
       account.value = data.account;
     } catch (e) {
-      if (isAbortError(e) || !isCurrent()) return;
-      // Swallowed on purpose: this is an existence probe, and "this kwami has
-      // no email account" is the normal answer, not a failure to report.
+      if (!isCurrent()) return;
+      // "No account" is a 200 with null, so this is a real failure. What was known stays.
       console.warn('Failed to fetch email account:', e);
-      account.value = null;
+      accountError.value = e instanceof Error ? e.message : String(e);
     }
   }
 
@@ -235,17 +265,18 @@ export const useEmailStore = defineStore('email', () => {
   // ----- Inbox -----
 
   async function fetchInbox(category?: EmailCategory, page = 1) {
+    const kwamiId = _kwamiId();
+    if (!kwamiId) {
+      messages.value = [];
+      return;
+    }
     isLoading.value = true;
+    inboxError.value = '';
+    const { signal, isCurrent } = guard.begin('inbox');
     try {
-      const kwamiId = _kwamiId();
-      if (!kwamiId) {
-        messages.value = [];
-        return;
-      }
       if (page === 1) {
         messages.value = messagesByKwami.value[kwamiId] ?? [];
       }
-      const { signal, isCurrent } = guard.begin('inbox');
       const data = await api.get<{ messages: EmailMessage[] }>('/email/inbox', {
         query: {
           kwami_id: kwamiId,
@@ -258,15 +289,24 @@ export const useEmailStore = defineStore('email', () => {
       if (page === 1) {
         messages.value = data.messages;
       } else {
-        messages.value = [...messages.value, ...data.messages];
+        // Mail that arrived since the last page pushes messages already here onto this one.
+        const known = new Set(messages.value.map((m) => m.id));
+        messages.value = [...messages.value, ...data.messages.filter((m) => !known.has(m.id))];
       }
+      inboxPage = page;
+      hasMore.value = data.messages.length === INBOX_PAGE_SIZE;
       messagesByKwami.value[kwamiId] = messages.value;
     } catch (e) {
-      if (isAbortError(e)) return;
+      if (!isCurrent()) return;
+      inboxError.value = e instanceof Error ? e.message : String(e);
       throw e;
     } finally {
-      isLoading.value = false;
+      if (isCurrent()) isLoading.value = false;
     }
+  }
+
+  async function loadMore() {
+    await fetchInbox(activeCategory.value, inboxPage + 1);
   }
 
   async function fetchUnreadCounts() {
@@ -385,6 +425,9 @@ export const useEmailStore = defineStore('email', () => {
     activeCategory,
     unreadCounts,
     selectedMessageId,
+    accountError,
+    inboxError,
+    hasMore,
     selectedMessage,
     selectedConversationAddress,
     conversations,
@@ -400,6 +443,7 @@ export const useEmailStore = defineStore('email', () => {
     activateEmail,
     deactivateEmail,
     fetchInbox,
+    loadMore,
     fetchUnreadCounts,
     refreshInbox,
     fetchMessage,

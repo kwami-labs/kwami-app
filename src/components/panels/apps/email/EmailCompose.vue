@@ -57,36 +57,58 @@ async function send() {
 <template>
   <div class="compose">
     <div class="compose-header">
-      <BaseButton size="sm" variant="ghost" icon="ph:arrow-left" @click="emit('back')" />
+      <BaseButton
+        size="sm"
+        variant="ghost"
+        icon="ph:arrow-left"
+        :aria-label="t('email.thread.back')"
+        @click="emit('back')"
+      />
       <h3>{{ t('email.compose.title') }}</h3>
     </div>
 
     <div class="compose-form">
       <div class="form-field">
-        <label>{{ t('email.compose.to') }}</label>
-        <input v-model="to" type="text" :placeholder="t('email.compose.toPlaceholder')" />
+        <label for="compose-to">{{ t('email.compose.to') }}</label>
+        <input
+          id="compose-to"
+          v-model="to"
+          type="text"
+          :placeholder="t('email.compose.toPlaceholder')"
+        />
       </div>
 
       <div class="form-field">
-        <label>{{ t('email.compose.cc') }}</label>
-        <input v-model="cc" type="text" :placeholder="t('email.compose.ccPlaceholder')" />
+        <label for="compose-cc">{{ t('email.compose.cc') }}</label>
+        <input
+          id="compose-cc"
+          v-model="cc"
+          type="text"
+          :placeholder="t('email.compose.ccPlaceholder')"
+        />
       </div>
 
       <div class="form-field">
-        <label>{{ t('email.compose.subject') }}</label>
-        <input v-model="subject" type="text" :placeholder="t('email.compose.subjectPlaceholder')" />
+        <label for="compose-subject">{{ t('email.compose.subject') }}</label>
+        <input
+          id="compose-subject"
+          v-model="subject"
+          type="text"
+          :placeholder="t('email.compose.subjectPlaceholder')"
+        />
       </div>
 
       <div class="form-field body-field">
-        <label>{{ t('email.compose.body') }}</label>
+        <label for="compose-body">{{ t('email.compose.body') }}</label>
         <textarea
+          id="compose-body"
           v-model="body"
           :placeholder="t('email.compose.bodyPlaceholder')"
           rows="8"
         ></textarea>
       </div>
 
-      <div v-if="sendError" class="send-error">
+      <div v-if="sendError" class="send-error" role="alert">
         <iconify-icon icon="ph:warning-circle-fill"></iconify-icon>
         {{ sendError }}
       </div>

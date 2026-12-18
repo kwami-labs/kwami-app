@@ -157,6 +157,9 @@ export const es = {
       release: 'Liberar',
       empty: 'No hay mensajes aún',
       noSubject: '(Sin asunto)',
+      loadMore: 'Cargar más',
+      loadError: 'No se pudo cargar tu correo.',
+      retry: 'Reintentar',
     },
     release: {
       title: 'Liberar Dirección de Email',
@@ -166,6 +169,7 @@ export const es = {
         'Esta acción no se puede deshacer. Todos los emails se perderán y el nombre de usuario estará disponible para otros.',
       confirm: 'Liberar Email',
       cancel: 'Mantener Email',
+      error: 'No se pudo liberar la dirección.',
     },
     menu: {
       title: 'Más opciones',
@@ -180,6 +184,7 @@ export const es = {
       to: 'Para:',
       empty: 'No hay mensajes en esta conversación',
       replyPlaceholder: 'Escribe tu respuesta…',
+      back: 'Volver a la bandeja',
     },
     detail: {
       to: 'Para:',

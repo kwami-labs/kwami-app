@@ -156,6 +156,9 @@ export const en = {
       release: 'Release',
       empty: 'No messages yet',
       noSubject: '(No subject)',
+      loadMore: 'Load more',
+      loadError: 'Your email could not be loaded.',
+      retry: 'Retry',
     },
     release: {
       title: 'Release Email Address',
@@ -164,6 +167,7 @@ export const en = {
         'This action cannot be undone. All emails will be lost and the username will become available for others.',
       confirm: 'Release Email',
       cancel: 'Keep Email',
+      error: 'The address could not be released.',
     },
     menu: {
       title: 'More options',
@@ -178,6 +182,7 @@ export const en = {
       to: 'To:',
       empty: 'No messages in this conversation',
       replyPlaceholder: 'Write your reply…',
+      back: 'Back to inbox',
     },
     detail: {
       to: 'To:',

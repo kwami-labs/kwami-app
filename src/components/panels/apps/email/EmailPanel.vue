@@ -2,6 +2,7 @@
 import { ref, onMounted, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import BasePanel from '@/components/ui/BasePanel.vue';
+import BaseButton from '@/components/ui/BaseButton.vue';
 import { panelIcons } from '@/constants/panel-icons';
 import { useEmailStore } from '@/stores/email';
 import { useWorkspaceStore } from '@/stores/workspace';
@@ -14,18 +15,20 @@ const { t } = useI18n();
 const emailStore = useEmailStore();
 const workspaceStore = useWorkspaceStore();
 
-type View = 'loading' | 'activation' | 'inbox' | 'thread' | 'compose';
+type View = 'loading' | 'error' | 'activation' | 'inbox' | 'thread' | 'compose';
 const currentView = ref<View>('loading');
 const replyContext = ref<{ to: string; subject: string } | null>(null);
 
 async function loadAccount() {
   currentView.value = 'loading';
-  try {
-    await emailStore.fetchAccount();
-  } catch {
-    // API unreachable
-  }
-  currentView.value = emailStore.isActivated ? 'inbox' : 'activation';
+  const kwamiId = workspaceStore.activeWorkspaceId;
+  // Still loading: the watch below asks again once there is a kwami to activate for.
+  if (!kwamiId) return;
+  await emailStore.fetchAccount();
+  // Switched kwami meanwhile: that one's load decides the view.
+  if (kwamiId !== workspaceStore.activeWorkspaceId) return;
+  if (emailStore.isActivated) currentView.value = 'inbox';
+  else currentView.value = emailStore.accountError ? 'error' : 'activation';
 }
 
 function handleSelectConversation(address: string) {
@@ -74,10 +77,17 @@ onMounted(() => {
   <BasePanel
     :title="t('sidebar.panels.email')"
     :icon="panelIcons.email"
-    :no-padding="currentView !== 'loading' && currentView !== 'activation'"
+    :no-padding="!['loading', 'error', 'activation'].includes(currentView)"
   >
     <div v-if="currentView === 'loading'" key="loading" class="center-state">
       <iconify-icon icon="ph:spinner-gap-bold" class="spin loading-icon"></iconify-icon>
+    </div>
+
+    <div v-if="currentView === 'error'" key="error" class="center-state error-state" role="alert">
+      <p>{{ t('email.inbox.loadError') }}</p>
+      <BaseButton size="sm" icon="ph:arrow-clockwise" @click="loadAccount">
+        {{ t('email.inbox.retry') }}
+      </BaseButton>
     </div>
 
     <EmailActivation v-if="currentView === 'activation'" key="activation" />
@@ -108,6 +118,12 @@ onMounted(() => {
   justify-content: center;
   padding: 60px;
   grid-column: 1 / -1;
+}
+
+.error-state {
+  flex-direction: column;
+  gap: 12px;
+  color: var(--text-muted);
 }
 
 .loading-icon {

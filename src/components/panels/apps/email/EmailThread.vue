@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, onMounted, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useEmailStore, normalizeEmail, peerDisplayName } from '@/stores/email';
+import { useEmailStore, messageText, normalizeEmail, peerDisplayName } from '@/stores/email';
 import BaseButton from '@/components/ui/BaseButton.vue';
+import LinkifiedText from '@/components/hud/LinkifiedText.vue';
 
 const emit = defineEmits<{ (e: 'back'): void }>();
 const { t } = useI18n();
@@ -10,6 +11,7 @@ const emailStore = useEmailStore();
 
 const threadEl = ref<HTMLElement | null>(null);
 const replyText = ref('');
+const replyError = ref('');
 const selectedSubjectKey = ref<string | null>(null);
 
 const address = computed(() => emailStore.selectedConversationAddress);
@@ -112,18 +114,22 @@ async function sendReply() {
       : `Re: ${lastInbound.subject}`
     : '';
 
+  replyError.value = '';
   try {
     await emailStore.sendEmail({
       to: [address.value],
       subject,
       bodyText: replyText.value,
     });
-    replyText.value = '';
-    await emailStore.refreshInbox();
-    scrollToBottom();
   } catch (e) {
-    console.error('Failed to send reply:', e);
+    // The text stays in the box, to be sent again.
+    replyError.value = e instanceof Error && e.message ? e.message : t('email.compose.sendError');
+    return;
   }
+  replyText.value = '';
+  // Sent already: a failed refresh must not read as a failed reply.
+  await emailStore.refreshInbox().catch((e) => console.error('Failed to refresh inbox:', e));
+  scrollToBottom();
 }
 
 function handleKeydown(e: KeyboardEvent) {
@@ -146,7 +152,13 @@ watch(messages, () => scrollToBottom(), { deep: true });
 <template>
   <div class="thread-view">
     <div class="thread-header">
-      <BaseButton size="sm" variant="ghost" icon="ph:arrow-left" @click="emit('back')" />
+      <BaseButton
+        size="sm"
+        variant="ghost"
+        icon="ph:arrow-left"
+        :aria-label="t('email.thread.back')"
+        @click="emit('back')"
+      />
       <div class="thread-contact">
         <span class="contact-name">{{ peerName }}</span>
         <span class="contact-address">{{ peerEmailLine }}</span>
@@ -184,7 +196,7 @@ watch(messages, () => scrollToBottom(), { deep: true });
           }}</time>
         </div>
         <div class="mail-subject">{{ msg.subject || t('email.inbox.noSubject') }}</div>
-        <div class="mail-body">{{ msg.body_text || '…' }}</div>
+        <div class="mail-body"><LinkifiedText :text="messageText(msg) || '…'" /></div>
       </article>
     </div>
 
@@ -196,17 +208,20 @@ watch(messages, () => scrollToBottom(), { deep: true });
           class="reply-input"
           :placeholder="t('email.thread.replyPlaceholder')"
           rows="3"
+          :aria-label="t('email.detail.reply')"
           @keydown="handleKeydown"
         ></textarea>
         <BaseButton
           size="sm"
           variant="primary"
           icon="ph:paper-plane-tilt-fill"
+          :aria-label="t('email.compose.send')"
           :disabled="!replyText.trim()"
           :loading="emailStore.isSending"
           @click="sendReply"
         />
       </div>
+      <p v-if="replyError" class="reply-error" role="alert">{{ replyError }}</p>
     </div>
   </div>
 </template>
@@ -217,6 +232,12 @@ watch(messages, () => scrollToBottom(), { deep: true });
   flex-direction: column;
   height: 100%;
   grid-column: 1 / -1;
+}
+
+.reply-error {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--error);
 }
 
 .thread-header {

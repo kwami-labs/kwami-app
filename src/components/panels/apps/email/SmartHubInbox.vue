@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useToast } from 'vue-toastification';
 import { useEmailStore, type EmailCategory } from '@/stores/email';
 import ConversationCard from './ConversationCard.vue';
 import BaseButton from '@/components/ui/BaseButton.vue';
@@ -14,6 +15,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const emailStore = useEmailStore();
+const toast = useToast();
 
 const showMenu = ref(false);
 const showReleaseDialog = ref(false);
@@ -40,6 +42,7 @@ async function confirmRelease() {
     emit('deactivated');
   } catch (e) {
     console.error('Failed to release email:', e);
+    toast.error(t('email.release.error'));
   } finally {
     isReleasing.value = false;
   }
@@ -76,13 +79,16 @@ function handleSelect(address: string) {
   emit('selectConversation', address);
 }
 
-onMounted(async () => {
+/** The store keeps the reason in `inboxError`, which the list below shows. */
+async function load(request: () => Promise<void>) {
   try {
-    await emailStore.refreshInbox();
+    await request();
   } catch (e) {
-    console.error('Failed to refresh inbox:', e);
+    console.error('Failed to load the inbox:', e);
   }
-});
+}
+
+onMounted(() => load(emailStore.refreshInbox));
 </script>
 
 <template>
@@ -109,7 +115,7 @@ onMounted(async () => {
                 <button
                   class="menu-item"
                   @click="
-                    emailStore.refreshInbox();
+                    load(emailStore.refreshInbox);
                     closeMenu();
                   "
                 >
@@ -171,7 +177,17 @@ onMounted(async () => {
         @select="handleSelect"
       />
 
-      <div v-if="!emailStore.isLoading && filteredConversations.length === 0" class="empty-state">
+      <div v-if="emailStore.inboxError" class="empty-state" role="alert">
+        <p>{{ t('email.inbox.loadError') }}</p>
+        <BaseButton size="sm" icon="ph:arrow-clockwise" @click="load(emailStore.refreshInbox)">
+          {{ t('email.inbox.retry') }}
+        </BaseButton>
+      </div>
+
+      <div
+        v-else-if="!emailStore.isLoading && filteredConversations.length === 0"
+        class="empty-state"
+      >
         <iconify-icon icon="ph:chat-circle-dots-duotone" class="empty-icon"></iconify-icon>
         <p>{{ t('email.inbox.empty') }}</p>
       </div>
@@ -179,6 +195,17 @@ onMounted(async () => {
       <div v-if="emailStore.isLoading && filteredConversations.length === 0" class="loading-state">
         <iconify-icon icon="ph:spinner-gap-bold" class="spin"></iconify-icon>
       </div>
+
+      <BaseButton
+        v-if="emailStore.hasMore && !emailStore.inboxError"
+        variant="ghost"
+        size="sm"
+        block
+        :loading="emailStore.isLoading"
+        @click="load(emailStore.loadMore)"
+      >
+        {{ t('email.inbox.loadMore') }}
+      </BaseButton>
     </div>
   </div>
 </template>
