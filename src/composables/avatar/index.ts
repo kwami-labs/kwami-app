@@ -13,9 +13,7 @@ export {
 export {
   useAvatarInteractions,
   actionOptions,
-  cursorOptions,
   type InteractionAction,
-  type CursorStyle,
   type UseAvatarInteractionsOptions,
 } from './useAvatarInteractions';
 

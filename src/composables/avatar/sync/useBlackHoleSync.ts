@@ -4,7 +4,7 @@
  * Handles synchronization between the BlackHole store state and the Kwami instance.
  */
 
-import { watch as vueWatch, type Ref } from 'vue';
+import { watch, type Ref } from 'vue';
 import type { BlackHoleHandle } from './rendererTypes';
 import { useBlackHoleStore } from '@/stores/avatar.black-hole';
 
@@ -16,14 +16,6 @@ type KwamiInstance = ReturnType<typeof import('@/composables/useKwami').useKwami
 // =====================================================
 
 export interface UseBlackHoleSyncOptions {
-  /**
-   * Register the reactive store -> renderer watchers. Defaults to true.
-   *
-   * Pass false when the caller only needs syncFromKwami/applyToKwami; App.vue
-   * already owns the always-on watcher set, and AvatarPanel instantiating them
-   * again doubled every setter call while the panel was open.
-   */
-  registerWatchers?: boolean;
   kwami: Ref<KwamiInstance>;
   getBlackHole: () => BlackHoleHandle | undefined;
 }
@@ -33,12 +25,6 @@ export interface UseBlackHoleSyncOptions {
 // =====================================================
 
 export function useBlackHoleSync(options: UseBlackHoleSyncOptions) {
-  const { registerWatchers = true } = options;
-  // A no-op stand-in keeps the ~25 watch() call sites below unchanged.
-  const watch: typeof vueWatch = registerWatchers
-    ? vueWatch
-    : ((() => () => {}) as unknown as typeof vueWatch);
-
   const { getBlackHole } = options;
   const blackHoleStore = useBlackHoleStore();
 
@@ -225,39 +211,23 @@ export function useBlackHoleSync(options: UseBlackHoleSyncOptions) {
 
   watch(
     () => blackHoleStore.audio,
-    (v) => {
+    () => {
       const bh = getBlackHole();
       if (bh) {
-        bh.setAudioEnabled(v.enabled);
-        bh.setAudioReactivity(v.reactivity);
+        applyAudio(bh);
       }
     },
     { deep: true },
   );
 
   // =====================================================
-  // COLOR SCHEME WATCHER
-  // =====================================================
-
-  watch(
-    () => blackHoleStore.colorScheme.preset,
-    (v) => {
-      const bh = getBlackHole();
-      if (bh && v) {
-        bh.setColorScheme(v);
-      }
-    },
-  );
-
-  // =====================================================
   // SYNC FUNCTIONS
   // =====================================================
 
-  function syncFromKwami(): void {
-    const blackHoleInstance = getBlackHole();
-    if (blackHoleInstance) {
-      blackHoleStore.syncFromKwami(blackHoleInstance);
-    }
+  function applyAudio(bh: BlackHoleHandle): void {
+    const { enabled, reactivity, smoothing, frequencyEffects } = blackHoleStore.audio;
+    bh.setAudioEnabled(enabled);
+    Object.assign(bh.audioEffects, { reactivity, smoothing, ...frequencyEffects });
   }
 
   function applyToKwami(): void {
@@ -312,14 +282,12 @@ export function useBlackHoleSync(options: UseBlackHoleSyncOptions) {
 
     // Apply scale
     bh.setScale(blackHoleStore.scale.value);
+    bh.setCameraZoom(blackHoleStore.cameraZoom.value);
 
-    // Apply audio settings
-    bh.setAudioEnabled(blackHoleStore.audio.enabled);
-    bh.setAudioReactivity(blackHoleStore.audio.reactivity);
+    applyAudio(bh);
   }
 
   return {
-    syncFromKwami,
     applyToKwami,
   };
 }

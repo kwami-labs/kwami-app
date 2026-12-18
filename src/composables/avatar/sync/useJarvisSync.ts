@@ -1,22 +1,16 @@
-import { watch as vueWatch, type Ref } from 'vue';
+import { watch, type Ref } from 'vue';
 import type { JarvisHandle } from './rendererTypes';
 import { useJarvisStore } from '@/stores/avatar.jarvis';
 
 type KwamiInstance = ReturnType<typeof import('@/composables/useKwami').useKwami>['kwami']['value'];
 
 export interface UseJarvisSyncOptions {
-  /** See `UseEyeIrisSyncOptions.registerWatchers`. */
-  registerWatchers?: boolean;
   kwami: Ref<KwamiInstance>;
   getJarvis: () => JarvisHandle | undefined;
 }
 
 export function useJarvisSync(options: UseJarvisSyncOptions) {
-  const { registerWatchers = true, getJarvis } = options;
-  const watch: typeof vueWatch = registerWatchers
-    ? vueWatch
-    : ((() => () => {}) as unknown as typeof vueWatch);
-
+  const { getJarvis } = options;
   const jarvisStore = useJarvisStore();
   const state = jarvisStore.state;
 
@@ -74,12 +68,6 @@ export function useJarvisSync(options: UseJarvisSyncOptions) {
     (v) => getJarvis()?.setDepth(v),
   );
 
-  function syncFromKwami(): void {
-    const renderer = getJarvis();
-    if (!renderer) return;
-    jarvisStore.syncFromKwami(renderer);
-  }
-
   function applyToKwami(): void {
     const renderer = getJarvis();
     if (!renderer) return;
@@ -98,5 +86,5 @@ export function useJarvisSync(options: UseJarvisSyncOptions) {
     renderer.setDepth(state.depth);
   }
 
-  return { syncFromKwami, applyToKwami };
+  return { applyToKwami };
 }

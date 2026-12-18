@@ -1,47 +1,31 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { onUnmounted } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useKwami } from '@/composables/useKwami';
+import { useAvatarMic } from '@/composables/avatar/useAvatarMic';
 import PanelSection from '@/components/ui/PanelSection.vue';
 import BaseButton from '@/components/ui/BaseButton.vue';
 
-const { kwami } = useKwami();
 const { t } = useI18n();
-const micActive = ref(false);
-const volume = ref(1);
-
-function getAudio() {
-  return kwami.value?.avatar.getAudio();
-}
+const { micActive, micRefused, startMic, stopMic } = useAvatarMic();
+// A test started here ends with the panel. One a click on the avatar started does not.
+let startedHere = false;
 
 async function toggleMic() {
-  const audio = getAudio();
-  if (!audio) return;
-
   if (micActive.value) {
-    audio.stopMicrophoneListening();
-    micActive.value = false;
-  } else {
-    try {
-      await audio.startMicrophoneListening();
-      micActive.value = true;
-    } catch (err: unknown) {
-      console.error('Failed to start microphone:', err);
-    }
+    startedHere = false;
+    stopMic();
+    return;
   }
+  startedHere = true;
+  await startMic();
+  // Closed while the browser was still asking.
+  if (!startedHere) stopMic();
+  else startedHere = micActive.value;
 }
 
-// Watch volume
-import { watch } from 'vue';
-watch(volume, (v) => getAudio()?.setVolume(v));
-
-// Sync initial volume
-import { onMounted } from 'vue';
-onMounted(() => {
-  if (kwami.value) {
-    const v = getAudio()?.getVolume();
-    if (v !== undefined) volume.value = v;
-  }
+onUnmounted(() => {
+  if (startedHere) stopMic();
+  startedHere = false;
 });
 </script>
 
@@ -62,6 +46,7 @@ onMounted(() => {
         }}</span>
       </div>
     </div>
+    <p v-if="micRefused" class="mic-error" role="alert">{{ t('audioPanel.micRefused') }}</p>
   </PanelSection>
 </template>
 
@@ -80,6 +65,12 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+.mic-error {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: var(--error);
 }
 
 .status-indicator {

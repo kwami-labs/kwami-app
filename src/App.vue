@@ -286,28 +286,16 @@ function onKwamiConfigApplied() {
   initSceneBackground();
 }
 
-function onRandomizeAvatarPanel() {
-  randomizeAvatarPanel({
-    applyBlob: applyBlobToKwami,
-    applyBlackHole: applyBlackHoleToKwami,
-    applyParticles: applyParticlesFaceToKwami,
-    applyEyeIris: applyEyeIrisToKwami,
-    applyJarvis: applyJarvisToKwami,
-    applyEleven: applyElevenToKwami,
-  });
-  window.dispatchEvent(new CustomEvent('kwami:randomized'));
-}
-
 onMounted(() => {
   window.addEventListener('kwami:disconnected', onKwamiDisconnected);
   window.addEventListener('kwami:configApplied', onKwamiConfigApplied);
-  window.addEventListener('kwami:randomize-avatar-panel', onRandomizeAvatarPanel);
+  window.addEventListener('kwami:randomize-avatar-panel', randomizeAvatarPanel);
   window.addEventListener('kwami:insufficient-credits', onInsufficientCredits);
 });
 onUnmounted(() => {
   window.removeEventListener('kwami:disconnected', onKwamiDisconnected);
   window.removeEventListener('kwami:configApplied', onKwamiConfigApplied);
-  window.removeEventListener('kwami:randomize-avatar-panel', onRandomizeAvatarPanel);
+  window.removeEventListener('kwami:randomize-avatar-panel', randomizeAvatarPanel);
   window.removeEventListener('kwami:insufficient-credits', onInsufficientCredits);
 });
 
@@ -351,6 +339,14 @@ function applySavedAvatarState() {
   // Saved scale can overflow a phone; re-frame after the store values land.
   handleResize();
 }
+
+// Whoever picks another avatar -- the panel, a key, a click, the agent -- only writes the store.
+watch(
+  () => avatarStore.rendererType,
+  () => {
+    if (kwami.value) applySavedAvatarState();
+  },
+);
 
 // Apply current store soul to the Kwami instance so the live agent matches the active kwami config
 function applySavedSoulState() {
@@ -463,6 +459,11 @@ watch(canvasRef, (canvas) => {
   }
 });
 
+function chooseRenderer(type: RendererType) {
+  avatarStore.setRendererType(type);
+  avatarStore.saveSettings();
+}
+
 /**
  * Global avatar/panel shortcuts.
  *
@@ -497,26 +498,19 @@ function onGlobalKeydown(e: KeyboardEvent) {
   // renderer/avatar keys only.
   switch (e.key.toLowerCase()) {
     case 'b':
-      switchRenderer('blob-xyz');
+      chooseRenderer('blob-xyz');
       break;
     case 'h':
-      switchRenderer('black-hole');
+      chooseRenderer('black-hole');
       break;
     case 'j':
-      avatarStore.setRendererType('jarvis');
-      switchRenderer('jarvis');
-      applyJarvisToKwami();
-      syncJarvisStatus();
-      avatarStore.saveSettings();
+      chooseRenderer('jarvis');
       break;
     case 'e':
-      avatarStore.setRendererType('eleven');
-      switchRenderer('eleven');
-      applyElevenToKwami();
-      avatarStore.saveSettings();
+      chooseRenderer('eleven');
       break;
     case 'r':
-      onRandomizeAvatarPanel();
+      randomizeAvatarPanel();
       break;
     case 'l':
       kwami.value?.setState('listening');

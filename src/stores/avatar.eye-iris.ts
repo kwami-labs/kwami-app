@@ -130,7 +130,7 @@ export function getDefaultEyeIrisState(): EyeIrisState {
       hover: { enabled: true, highlightOnHover: false, cursorStyle: 'pointer' },
       drag: { enabled: false, sensitivity: 1.0 },
     },
-    scale: 5.0,
+    scale: 4.2,
   };
 }
 
@@ -258,17 +258,6 @@ export const useEyeIrisStore = defineStore('eyeIris', () => {
     if (Math.random() > 0.8) state.color.collarette = randomHex();
   }
 
-  // importState merges a partial, so accept the renderer's config as one:
-  // the SDK's EyeIrisConfig is structurally compatible but not identical.
-  function syncFromKwami(renderer: {
-    getConfig: () => Partial<EyeIrisState>;
-    getScale: () => number;
-  }) {
-    const config = renderer.getConfig();
-    importState(config);
-    state.scale = renderer.getScale();
-  }
-
   return {
     state,
     resetAll,
@@ -276,6 +265,5 @@ export const useEyeIrisStore = defineStore('eyeIris', () => {
     importState,
     applyPalettePreset,
     randomizeAll,
-    syncFromKwami,
   };
 });
