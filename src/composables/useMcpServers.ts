@@ -3,7 +3,7 @@ import type { Kwami } from 'kwami';
 import { useKwami } from '@/composables/useKwami';
 import { useToolCatalogStore } from '@/stores/toolCatalog';
 import { useUserToolsStore } from '@/stores/userTools';
-import { moveToolsToFront, registerToolBatch } from '@/lib/toolRegistration';
+import { moveToolsToFront, registerToolBatch, syncToolsSoon } from '@/lib/toolRegistration';
 import {
   McpClient,
   McpError,
@@ -27,6 +27,9 @@ export interface McpServerState {
   /** Exposed (registered) name per server tool name, for the enabled ones. */
   exposed: Record<string, string>;
 }
+
+/** A server that was down when the app loaded is tried again after these. */
+const RETRY_MS = [15_000, 60_000, 300_000];
 
 /** Longest description handed to the model per MCP tool: they cost tokens every turn. */
 const MAX_DESCRIPTION = 1024;
@@ -71,6 +74,8 @@ export function useMcpServers() {
       }
       catalog.forget(name);
     }
+    // Without this a live agent goes on offering what was just taken away.
+    if (live) syncToolsSoon(live);
   }
 
   function register(
@@ -90,7 +95,7 @@ export function useMcpServers() {
           let name = exposedToolName(server.name, tool.name);
           // Never take a name something else holds: an app tool, or a tool of
           // another server that cleaned up to the same string.
-          for (let n = 2; live.tools.get(name) && catalog.groupOf(name) !== 'mcp'; n += 1) {
+          for (let n = 2; live.tools.get(name); n += 1) {
             name = `${exposedToolName(server.name, tool.name).slice(0, 60)}_${n}`;
           }
           exposed[tool.name] = name;
@@ -121,7 +126,11 @@ export function useMcpServers() {
   }
 
   /** Connect (or reconnect) one server and register its enabled tools. */
-  async function connect(server: SavedMcpServer, live: Kwami | null = kwami.value ?? null) {
+  async function connect(
+    server: SavedMcpServer,
+    live: Kwami | null = kwami.value ?? null,
+    failures = 0,
+  ) {
     const attempt = (attempts.get(server.name) ?? 0) + 1;
     attempts.set(server.name, attempt);
     const previous = clients.get(server.name);
@@ -156,12 +165,21 @@ export function useMcpServers() {
       };
     } catch (e) {
       if (attempts.get(server.name) !== attempt) return;
-      states[server.name] = {
-        status: 'error',
-        error: describeError(e),
-        tools: [],
-        exposed: {},
-      };
+      const error = describeError(e);
+      states[server.name] = { status: 'error', error, tools: [], exposed: {} };
+      // The agent must not keep tools the panel says are gone.
+      if (previous) {
+        unregister(live, previous.registered);
+        clients.delete(server.name);
+      }
+      const wait = RETRY_MS[failures];
+      if (wait && ['network', 'timeout', 'http'].includes(error.kind)) {
+        setTimeout(() => {
+          // Anything since then (removed, changed, reconnected by hand) wins.
+          if (attempts.get(server.name) !== attempt) return;
+          void connect(server, kwami.value ?? null, failures + 1);
+        }, wait);
+      }
     }
   }
 

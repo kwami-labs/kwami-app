@@ -147,17 +147,24 @@ export class McpClient {
     return headers;
   }
 
-  private async post(body: unknown, timeoutMs: number): Promise<Response> {
+  /** `read` runs under the same clock: a stream can open at once and never answer. */
+  private async post<T>(
+    body: unknown,
+    timeoutMs: number,
+    read: (res: Response) => Promise<T>,
+  ): Promise<T> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      return await this.fetchFn(this.url, {
+      const res = await this.fetchFn(this.url, {
         method: 'POST',
         headers: this.headers(),
         body: JSON.stringify(body),
         signal: controller.signal,
       });
+      return await read(res);
     } catch (e) {
+      if (e instanceof McpError) throw e;
       if (e instanceof DOMException && e.name === 'AbortError') {
         throw new McpError('timeout', `No answer within ${Math.round(timeoutMs / 1000)} s`);
       }
@@ -171,8 +178,20 @@ export class McpClient {
 
   private async request<T>(method: string, params: unknown, timeoutMs: number): Promise<T> {
     const id = this.nextId++;
-    const res = await this.post({ jsonrpc: '2.0', id, method, params }, timeoutMs);
+    const message = { jsonrpc: '2.0', id, method, params };
+    const inSession = this.sessionId !== null && method !== 'initialize';
+    try {
+      return await this.post(message, timeoutMs, (res) => this.readAnswer<T>(res, id, method));
+    } catch (e) {
+      // 404 to a message with a session means that session is over: start another.
+      if (!inSession || !(e instanceof McpError) || e.status !== 404) throw e;
+      this.sessionId = null;
+      await this.connect();
+      return this.post(message, timeoutMs, (res) => this.readAnswer<T>(res, id, method));
+    }
+  }
 
+  private async readAnswer<T>(res: Response, id: number, method: string): Promise<T> {
     if (res.status === 401 || res.status === 403) {
       throw new McpError('unauthorized', `HTTP ${res.status}`, res.status);
     }
@@ -198,7 +217,8 @@ export class McpClient {
     } else {
       try {
         message = (await res.json()) as RpcResponse;
-      } catch {
+      } catch (e) {
+        if (e instanceof DOMException) throw e; // out of time, not malformed
         throw new McpError('protocol', 'The answer was not JSON');
       }
     }
@@ -209,11 +229,10 @@ export class McpClient {
   }
 
   private async notify(method: string): Promise<void> {
-    const res = await this.post({ jsonrpc: '2.0', method }, MCP_SETUP_TIMEOUT_MS);
-    // 202 Accepted is the expected answer; anything ok is fine.
-    if (!res.ok && res.status !== 202) {
-      throw new McpError('http', `HTTP ${res.status}`, res.status);
-    }
+    await this.post({ jsonrpc: '2.0', method }, MCP_SETUP_TIMEOUT_MS, async (res) => {
+      // 202 Accepted is the expected answer; anything ok is fine.
+      if (!res.ok) throw new McpError('http', `HTTP ${res.status}`, res.status);
+    });
   }
 
   async connect(): Promise<void> {
@@ -310,28 +329,65 @@ const ALLOWED_SCHEMA_KEYS = new Set([
   'required',
 ]);
 
+type Schema = Record<string, unknown>;
+
+const isSchema = (value: unknown): value is Schema =>
+  Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+
+/** `schema` with its `$ref` followed and its choice made, so it says its own type. */
+function plainSchema(schema: unknown, root: unknown): Schema {
+  let current: Schema = isSchema(schema) ? schema : {};
+  // A bound, because a schema may refer to itself.
+  for (let hop = 0; hop < 8; hop += 1) {
+    const { $ref, anyOf, oneOf, allOf, ...rest } = current;
+    let next: unknown;
+    if (typeof $ref === 'string' && $ref.startsWith('#/')) {
+      next = $ref
+        .slice(2)
+        .split('/')
+        .reduce<unknown>(
+          (at, key) => (isSchema(at) ? at[key.replace(/~1/g, '/').replace(/~0/g, '~')] : undefined),
+          root,
+        );
+    } else if (!rest.type) {
+      next = [anyOf, oneOf, allOf]
+        .find((choice): choice is unknown[] => Array.isArray(choice))
+        ?.find((variant) => isSchema(variant) && variant.type !== 'null');
+    }
+    if (!isSchema(next)) return rest;
+    current = { ...next, ...rest };
+  }
+  return {};
+}
+
 /**
  * Reduce an MCP input schema to the JSON Schema subset every provider takes.
  *
  * Servers publish whatever their framework emits -- `$schema`, `$ref`,
  * `anyOf`, `format`, `default`, `additionalProperties` -- and a provider that
  * rejects one keyword rejects the whole request, every turn. What survives is
- * type, description, enum, items, properties and required, recursively; a
- * property whose type cannot be stated becomes a described string.
+ * type, description, enum, items, properties and required, recursively. A local
+ * `$ref` is followed and a choice keeps its first real variant: an optional
+ * number declared as `anyOf: [number, null]` sent as a string is refused by the
+ * server. A property whose type cannot be stated becomes a described string.
  */
-export function sanitizeInputSchema(schema: unknown, depth = 0): Record<string, unknown> {
-  const source = schema && typeof schema === 'object' ? (schema as Record<string, unknown>) : {};
+export function sanitizeInputSchema(
+  schema: unknown,
+  depth = 0,
+  root: unknown = schema,
+): Record<string, unknown> {
+  const source = plainSchema(schema, root);
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(source)) {
     if (!ALLOWED_SCHEMA_KEYS.has(key)) continue;
     if (key === 'properties' && value && typeof value === 'object') {
       const props: Record<string, unknown> = {};
       for (const [name, sub] of Object.entries(value as Record<string, unknown>)) {
-        props[name] = depth < 6 ? sanitizeInputSchema(sub, depth + 1) : { type: 'string' };
+        props[name] = depth < 6 ? sanitizeInputSchema(sub, depth + 1, root) : { type: 'string' };
       }
       out.properties = props;
     } else if (key === 'items') {
-      out.items = depth < 6 ? sanitizeInputSchema(value, depth + 1) : { type: 'string' };
+      out.items = depth < 6 ? sanitizeInputSchema(value, depth + 1, root) : { type: 'string' };
     } else if (key === 'type') {
       // ["string", "null"] -> "string": not every provider takes a type list.
       const type = Array.isArray(value) ? value.find((t) => t !== 'null') : value;

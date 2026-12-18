@@ -45,6 +45,40 @@ const initResult = (id: unknown, protocolVersion = '2025-06-18') => ({
 });
 
 describe('McpClient', () => {
+  it('starts another session when the server has ended this one', async () => {
+    let sessions = 0;
+    const { fetchFn, calls } = server({
+      initialize: (b) => json(initResult(b.id), { 'Mcp-Session-Id': `s${(sessions += 1)}` }),
+      'tools/call': (b, init) =>
+        (init.headers as Record<string, string>)['Mcp-Session-Id'] === 's1'
+          ? new Response(null, { status: 404 })
+          : json({ jsonrpc: '2.0', id: b.id, result: { content: [] } }),
+    });
+    const client = new McpClient({ url: 'https://x.org/mcp', fetch: fetchFn });
+    await client.connect();
+    await expect(client.callTool('t', {})).resolves.toEqual({ content: [] });
+    expect(sessions).toBe(2);
+    expect(calls.filter((c) => c.method === 'tools/call')).toHaveLength(2);
+  });
+
+  it('gives up on a stream that opens and never answers', async () => {
+    vi.useFakeTimers();
+    const fetchFn = vi.fn(async (_url: string, init: RequestInit) => {
+      const body = new ReadableStream({
+        start: (controller) =>
+          init.signal?.addEventListener('abort', () =>
+            controller.error(new DOMException('aborted', 'AbortError')),
+          ),
+      });
+      return new Response(body, { headers: { 'Content-Type': 'text/event-stream' } });
+    });
+    const client = new McpClient({ url: 'https://x.org/mcp', fetch: fetchFn as typeof fetch });
+    const answer = expect(client.callTool('t', {})).rejects.toMatchObject({ kind: 'timeout' });
+    await vi.advanceTimersByTimeAsync(26_000);
+    await answer;
+    vi.useRealTimers();
+  });
+
   it('initializes, keeps the session and sends the protocol header afterwards', async () => {
     const { fetchFn, calls } = server({
       initialize: (b) => json(initResult(b.id), { 'Mcp-Session-Id': 'abc' }),
@@ -189,6 +223,32 @@ describe('sanitizeInputSchema', () => {
         nested: { type: 'object', properties: { x: { type: 'integer' } } },
       },
       required: ['repo'],
+    });
+  });
+
+  // An optional number is usually declared this way; sent as a string, the server refuses it.
+  it('keeps the type of an optional or referenced parameter', () => {
+    expect(
+      sanitizeInputSchema({
+        type: 'object',
+        $defs: {
+          Priority: { type: 'integer', description: '1 to 4' },
+          Loop: { $ref: '#/$defs/Loop' },
+        },
+        properties: {
+          limit: { anyOf: [{ type: 'null' }, { type: 'number' }], description: 'How many' },
+          priority: { $ref: '#/$defs/Priority' },
+          labels: { oneOf: [{ type: 'array', items: { $ref: '#/$defs/Priority' } }] },
+          loop: { $ref: '#/$defs/Loop' },
+          lost: { $ref: '#/$defs/Nowhere' },
+        },
+      }).properties,
+    ).toEqual({
+      limit: { type: 'number', description: 'How many' },
+      priority: { type: 'integer', description: '1 to 4' },
+      labels: { type: 'array', items: { type: 'integer', description: '1 to 4' } },
+      loop: { type: 'string' },
+      lost: { type: 'string' },
     });
   });
 

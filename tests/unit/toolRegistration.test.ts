@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Kwami } from 'kwami';
 import { registerToolBatch } from '@/lib/toolRegistration';
 
@@ -17,6 +17,9 @@ function liveStub(connected: boolean) {
 }
 
 const tool = (name: string) => ({ name, description: name, handler: async () => ({}) });
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
 
 describe('registerToolBatch', () => {
   it('fills the registry and the dispatch table, and files each tool under its group', () => {
@@ -52,8 +55,13 @@ describe('registerToolBatch', () => {
 
   // A language switch mid-call re-registers ~100 tools. It used to send the
   // agent ~100 copies of the whole list; it must send one.
-  it('sends the agent the tool list once per batch while connected', () => {
+  it('sends the agent the tool list once for batches that come together', () => {
     const live = liveStub(true);
+    registerToolBatch(
+      live as unknown as Kwami,
+      ({ instance }) => instance.registerTool(tool('from_a_server')),
+      () => {},
+    );
 
     registerToolBatch(
       live as unknown as Kwami,
@@ -63,10 +71,11 @@ describe('registerToolBatch', () => {
       () => {},
     );
 
+    vi.runAllTimers();
     expect(live.agent.syncConfigToBackend).toHaveBeenCalledTimes(1);
     const [type, defs] = live.agent.syncConfigToBackend.mock.calls[0];
     expect(type).toBe('tools');
-    expect(defs).toHaveLength(100);
+    expect(defs).toHaveLength(101);
   });
 
   it('sends nothing without a session: connect carries the list itself', () => {
@@ -76,6 +85,7 @@ describe('registerToolBatch', () => {
       ({ instance }) => instance.registerTool(tool('a')),
       () => {},
     );
+    vi.runAllTimers();
     expect(live.agent.syncConfigToBackend).not.toHaveBeenCalled();
   });
 
@@ -91,6 +101,7 @@ describe('registerToolBatch', () => {
         () => {},
       ),
     ).toThrow('registrar broke');
+    vi.runAllTimers();
     expect(live.agent.syncConfigToBackend).toHaveBeenCalledTimes(1);
   });
 
