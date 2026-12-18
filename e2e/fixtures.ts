@@ -45,23 +45,34 @@ function session() {
 /** Intercepts Supabase auth + REST. `authenticated: false` yields a signed-out app. */
 export async function stubSupabase(page: Page, { authenticated = true } = {}) {
   await page.route(`${SUPABASE_HOST}/auth/v1/**`, async (route) => {
-    if (!authenticated) return route.fulfill({ status: 401, json: { message: 'not authenticated' } });
+    if (!authenticated)
+      return route.fulfill({ status: 401, json: { message: 'not authenticated' } });
     return route.fulfill({ status: 200, json: session() });
   });
 
-  // user_kwamis / user_app_settings
+  // The newest matching route answers, so the catch-all goes first.
+  await page.route(`${SUPABASE_HOST}/rest/v1/**`, (route) =>
+    route.fulfill({ status: 200, json: [] }),
+  );
   await page.route(`${SUPABASE_HOST}/rest/v1/user_kwamis**`, (route) =>
     route.fulfill({
       status: 200,
       json: authenticated
-        ? [{ id: TEST_KWAMI.id, user_id: TEST_USER.id, name: TEST_KWAMI.name, config: {}, created_at: new Date().toISOString() }]
+        ? [
+            {
+              id: TEST_KWAMI.id,
+              user_id: TEST_USER.id,
+              name: TEST_KWAMI.name,
+              config: {},
+              created_at: new Date().toISOString(),
+            },
+          ]
         : [],
     }),
   );
   await page.route(`${SUPABASE_HOST}/rest/v1/user_app_settings**`, (route) =>
     route.fulfill({ status: 200, json: [{ user_id: TEST_USER.id, locale: 'en' }] }),
   );
-  await page.route(`${SUPABASE_HOST}/rest/v1/**`, (route) => route.fulfill({ status: 200, json: [] }));
 
   if (authenticated) {
     await page.addInitScript(
@@ -85,7 +96,25 @@ export async function stubApi(page: Page) {
     if (path.startsWith('/models/')) return json({ models: [], plugins: [] });
     if (path.startsWith('/voices/')) return json({ voices: [] });
     if (path.startsWith('/languages')) return json({ languages: [] });
+    if (path.startsWith('/channels/kwamis/')) {
+      return json({
+        kwami: { id: path.split('/')[3], name: 'Kwami', runtimeConfig: {} },
+        channels: [],
+        events: { calls: [], messages: [] },
+      });
+    }
     if (path.startsWith('/channels/')) return json({ channels: [], numbers: [] });
+    if (path === '/brain/where') {
+      return json({
+        pc: { online: false, claude_login: false },
+        cloud: { online: false, enabled: false },
+        sync: { pending: 0 },
+        auto: 'waiting',
+      });
+    }
+    if (path === '/brain/jobs') return json({ jobs: [] });
+    if (path === '/brain/sync') return json({ items: [] });
+    if (path === '/brain/agents') return json({ agents: [], models: [], tools: [] });
     if (path.startsWith('/email/unread-counts')) return json({ counts: {} });
     if (path.startsWith('/email/inbox')) return json({ messages: [], total: 0 });
     if (path.startsWith('/email/')) return json({ ok: true });
@@ -111,6 +140,25 @@ export async function stubKwamiRuntime(page: Page) {
     (window as unknown as Record<string, unknown>).__KWAMI_E2E__ = true;
     // The welcome sound 404s and autoplay is blocked headless; keep logs clean.
     window.HTMLMediaElement.prototype.play = () => Promise.resolve();
+  });
+}
+
+/**
+ * Skips the GPU work of every WebGL draw call; everything else still runs.
+ *
+ * CI and headless browsers draw WebGL in software: the avatar at 7 frames a
+ * second left so little of the main thread that clicks took seconds and panels
+ * timed out, different ones each run. Specs that look at the avatar opt back in
+ * with `test.use({ drawAvatar: true })`.
+ */
+async function skipWebglDrawing(page: Page) {
+  await page.addInitScript(() => {
+    for (const proto of [WebGLRenderingContext.prototype, WebGL2RenderingContext.prototype]) {
+      proto.drawArrays = () => {};
+      proto.drawElements = () => {};
+    }
+    WebGL2RenderingContext.prototype.drawArraysInstanced = () => {};
+    WebGL2RenderingContext.prototype.drawElementsInstanced = () => {};
   });
 }
 
@@ -141,13 +189,17 @@ export async function stubAssetCdns(page: Page) {
   await page.route('https://fonts.googleapis.com/**', (route) =>
     route.fulfill({ status: 200, contentType: 'text/css', body: '' }),
   );
-  await page.route('https://fonts.gstatic.com/**', (route) => route.fulfill({ status: 200, body: '' }));
+  await page.route('https://fonts.gstatic.com/**', (route) =>
+    route.fulfill({ status: 200, body: '' }),
+  );
 
   // A well-formed but empty icon set. A malformed body makes iconify-icon throw,
   // which would trip the "no uncaught page errors" assertions.
   for (const host of ['api.iconify.design', 'api.simplesvg.com', 'api.unisvg.com']) {
     await page.route(`https://${host}/**`, (route) => {
-      const prefix = new URL(route.request().url()).pathname.replace(/^\//, '').replace(/\.json$/, '');
+      const prefix = new URL(route.request().url()).pathname
+        .replace(/^\//, '')
+        .replace(/\.json$/, '');
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -166,8 +218,8 @@ export async function stubAssetCdns(page: Page) {
  * panel would have issued live GETs — and DELETEs — against production. Only the
  * value in .env.test kept that from happening, which is luck, not a safeguard.
  *
- * Register LAST: Playwright matches routes most-recently-registered first, so the
- * specific stubs above win and this only catches what they missed.
+ * Registered last, so Playwright asks it first: it stops what is not allowed and
+ * hands the rest to the stubs.
  */
 export async function failOnUnstubbedRequests(page: Page) {
   const ALLOWED = [
@@ -190,7 +242,8 @@ export async function failOnUnstubbedRequests(page: Page) {
   await page.route('**/*', (route) => {
     const url = new URL(route.request().url());
     if (url.protocol === 'data:' || url.protocol === 'blob:') return route.continue();
-    if (ALLOWED.includes(url.hostname)) return route.continue();
+    // On to the stubs: `continue` would skip them and go out to the network.
+    if (ALLOWED.includes(url.hostname)) return route.fallback();
 
     escapes.push(`${route.request().method()} ${url.origin}${url.pathname}`);
     return route.abort('blockedbyclient');
@@ -208,7 +261,14 @@ export async function failOnUnstubbedRequests(page: Page) {
   };
 }
 
-export const test = base.extend<{ signedOut: Page; app: Page }>({
+export const test = base.extend<{ drawAvatar: boolean; signedOut: Page; app: Page }>({
+  drawAvatar: [false, { option: true }],
+
+  page: async ({ page, drawAvatar }, use) => {
+    if (!drawAvatar) await skipWebglDrawing(page);
+    await use(page);
+  },
+
   /** App with all network stubbed but no session. */
   signedOut: async ({ page }, use) => {
     await stubSupabase(page, { authenticated: false });
@@ -240,7 +300,10 @@ export { expect };
  *
  * `mode` picks the sidebar's panel set: 'settings' or 'apps'.
  */
-export async function seedUi(page: Page, { mode = 'settings', panel }: { mode?: 'settings' | 'apps'; panel: string }) {
+export async function seedUi(
+  page: Page,
+  { mode = 'settings', panel }: { mode?: 'settings' | 'apps'; panel: string },
+) {
   await page.addInitScript(
     ([m, p]) => {
       window.localStorage.setItem('kwami-sidebar-mode', m as string);

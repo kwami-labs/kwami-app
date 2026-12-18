@@ -10,6 +10,8 @@ const READY = { timeout: WELCOME_MS + 10_000 };
  * graphics acceleration switched off, with no error anywhere -- production
  * strips console output, and `new Kwami()` threw from inside Three.js.
  */
+test.use({ drawAvatar: true });
+
 test.describe('avatar', () => {
   test('starts and draws into a sized WebGL canvas', async ({ app: page }) => {
     const errors: string[] = [];
