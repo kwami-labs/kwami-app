@@ -3,6 +3,7 @@ import type { Kwami } from 'kwami';
 import { useI18n } from 'vue-i18n';
 import { useToast } from 'vue-toastification';
 import { brainPayload } from '@/lib/brain';
+import { PROVIDER_KEYS_EVENT } from '@/composables/useProviderConnections';
 import { useVoiceStore } from '@/stores/voice';
 import { sendRawConfigUpdate } from '@/lib/agentConfigUpdate';
 
@@ -64,8 +65,16 @@ export function useBrainSync(kwami: Ref<Kwami | null>, isConnected: Ref<boolean>
     if (detail?.type === 'voice_fallback') toast.warning(t('voicePersonas.realtimeFellBack'));
   }
 
-  onMounted(() => window.addEventListener('kwami:agent_message', onAgentMessage));
+  function onKeysChanged() {
+    if (isConnected.value && kwami.value) sendRawConfigUpdate(kwami.value, 'provider_keys', {});
+  }
+
+  onMounted(() => {
+    window.addEventListener('kwami:agent_message', onAgentMessage);
+    window.addEventListener(PROVIDER_KEYS_EVENT, onKeysChanged);
+  });
   onBeforeUnmount(() => {
+    window.removeEventListener(PROVIDER_KEYS_EVENT, onKeysChanged);
     window.removeEventListener('kwami:agent_message', onAgentMessage);
     if (timer) clearTimeout(timer);
   });

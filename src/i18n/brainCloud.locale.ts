@@ -63,6 +63,7 @@ export const brainCloudEn = {
       discarded: 'Left in the cloud',
     },
     unavailable: 'This server cannot do background work yet.',
+    loadFailed: 'It could not be checked where the work runs.',
   },
   brainAgents: {
     title: 'Agents',
@@ -89,6 +90,7 @@ export const brainCloudEn = {
     badName: 'The name needs lowercase letters, digits and dashes.',
     failed: 'It could not be saved.',
     unavailable: 'This server cannot keep agents yet.',
+    loadFailed: 'Your agents could not be loaded.',
     schedule: 'Every day at',
     scheduleSave: 'Schedule',
     scheduled: 'Scheduled every day at {time}.',
@@ -154,6 +156,7 @@ export const brainCloudEs: typeof brainCloudEn = {
       discarded: 'Se queda en la nube',
     },
     unavailable: 'Este servidor aún no puede trabajar en segundo plano.',
+    loadFailed: 'No se ha podido comprobar dónde se trabaja.',
   },
   brainAgents: {
     title: 'Agentes',
@@ -180,6 +183,7 @@ export const brainCloudEs: typeof brainCloudEn = {
     badName: 'El nombre lleva minúsculas, cifras y guiones.',
     failed: 'No se ha podido guardar.',
     unavailable: 'Este servidor aún no puede guardar agentes.',
+    loadFailed: 'No se han podido cargar tus agentes.',
     schedule: 'Cada día a las',
     scheduleSave: 'Programar',
     scheduled: 'Programado cada día a las {time}.',

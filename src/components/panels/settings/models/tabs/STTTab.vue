@@ -9,6 +9,7 @@ import { storeToRefs } from 'pinia';
 import { voiceKeyName, voiceProviderHasKey } from '@/lib/brain';
 import { mergeModels, sameModel, voiceProviderServed } from '@/lib/voiceCatalog';
 import PanelSection from '@/components/ui/PanelSection.vue';
+import CatalogEmpty from '../CatalogEmpty.vue';
 import STTModelCard from '@/components/ui/STTModelCard.vue';
 
 const {
@@ -16,6 +17,7 @@ const {
   fetchSTTPluginModels,
   sttInferenceModels,
   sttPluginModels,
+  sttError,
   isLoading,
 } = useModelsApi();
 const { t } = useI18n();
@@ -65,8 +67,10 @@ function handleAccordionToggle(sectionId: string | undefined, wasCollapsed: bool
   }
 }
 
+const loadModels = () => Promise.all([fetchSTTInferenceModels(), fetchSTTPluginModels()]);
+
 onMounted(async () => {
-  await Promise.all([fetchSTTInferenceModels(), fetchSTTPluginModels()]);
+  await loadModels();
   if (expandedProvider.value === null) {
     expandSelectedProvider();
   }
@@ -297,10 +301,13 @@ watch(
         </div>
       </template>
 
-      <div v-if="!hasInferenceModels" class="empty-state">
-        <iconify-icon icon="ph:ear-duotone"></iconify-icon>
-        <span>{{ t('modelTabs.noModelsAvailable') }}</span>
-      </div>
+      <CatalogEmpty
+        v-if="sttError || !hasInferenceModels"
+        icon="ph:ear-duotone"
+        :text="t(sttError ? 'modelTabs.loadFailed' : 'modelTabs.noModelsAvailable')"
+        :failed="!!sttError"
+        @retry="loadModels"
+      />
     </template>
   </div>
 </template>

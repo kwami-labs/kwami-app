@@ -379,6 +379,7 @@ export const brainEn = {
     hangupFinish: 'Finish and tell me later',
     hangupCancel: 'Cancel',
     budget: 'Monthly budget',
+    budgetCap: 'Up to {cap} $. At {cap} $ in a month the work stops, whatever you choose below.',
     budgetPolicy: 'On reaching it',
     budgetInform: 'Only tell me',
     budgetDowngrade: 'Cheap models',
@@ -784,6 +785,8 @@ export const brainEs: typeof brainEn = {
     hangupFinish: 'Termina y me lo cuentas',
     hangupCancel: 'Cancelar',
     budget: 'Presupuesto mensual',
+    budgetCap:
+      'Hasta {cap} $. Al llegar a {cap} $ en un mes el trabajo se para, elijas lo que elijas abajo.',
     budgetPolicy: 'Al llegar al tope',
     budgetInform: 'Solo avisa',
     budgetDowngrade: 'Modelos baratos',

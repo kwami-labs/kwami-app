@@ -142,7 +142,7 @@ export interface BrainStatus {
   billing?: BrainBillingState;
   /** The model that is planning the work now. */
   director?: string;
-  /** Realtime providers by name (google, openai, aws): the agent's older, flat report. */
+  /** Realtime providers by name (google, openai): the agent's older, flat report. */
   voiceProviders: Record<string, boolean>;
   /** Every provider per stage and whether its key is on the agent; empty from older agents. */
   voiceKeys: Partial<Record<VoiceStage, Record<string, boolean>>>;
@@ -226,6 +226,9 @@ export const PROVIDER_ROLES: Record<BrainProvider, readonly BrainRole[]> = {
   mistral: THINKING,
   local: ['code'],
 };
+
+/** What the agent spends in a month at most, whatever the budget says. Mirrors its limit. */
+export const MONTHLY_CAP_USD = 150;
 
 /** Long enough for a real brief. Mirrors the agent's limit. */
 export const MAX_INSTRUCTIONS = 2000;
@@ -444,7 +447,7 @@ export function normalizeBrain(raw: unknown): BrainConfig {
     ...(r.monthlyBudgetUsd === 50 && r.budgetPolicy === 'inform'
       ? { monthlyBudgetUsd: base.monthlyBudgetUsd, budgetPolicy: base.budgetPolicy }
       : {
-          monthlyBudgetUsd: num(r.monthlyBudgetUsd, base.monthlyBudgetUsd, 0, 10_000),
+          monthlyBudgetUsd: num(r.monthlyBudgetUsd, base.monthlyBudgetUsd, 0, MONTHLY_CAP_USD),
           budgetPolicy: pick(
             r.budgetPolicy,
             ['inform', 'downgrade', 'stop'] as const,
@@ -585,9 +588,35 @@ export const VOICE_KEY_NAMES: Record<VoiceStage, Record<string, string>> = {
   realtime: {
     google: 'GOOGLE_API_KEY',
     openai: 'OPENAI_API_KEY',
-    aws: 'AWS_ACCESS_KEY_ID',
   },
 };
+
+/**
+ * What the agent said, with the keys the user has connected since counted as there.
+ * Its report is from the last call: a key saved after it left its models locked until
+ * the next one, when the agent does load it.
+ */
+export function withConnectedKeys(status: BrainStatus, connected: readonly string[]): BrainStatus {
+  const names = connected
+    .map((p) => VOICE_KEY_NAMES.llm[p] ?? VOICE_KEY_NAMES.stt[p])
+    .filter((name) => name !== undefined);
+  const voiceKeys = { ...status.voiceKeys };
+  for (const [stage, keys] of Object.entries(voiceKeys) as [VoiceStage, Record<string, boolean>][])
+    voiceKeys[stage] = Object.fromEntries(
+      Object.entries(keys).map(([p, has]) => [
+        p,
+        has || names.includes(VOICE_KEY_NAMES[stage][p]!),
+      ]),
+    );
+  const on = Object.fromEntries(connected.map((p) => [p, true]));
+  return {
+    ...status,
+    providers: { ...status.providers, ...on },
+    ...(status.apiKeys ? { apiKeys: { ...status.apiKeys, ...on } } : {}),
+    voiceProviders: { ...status.voiceProviders, ...on },
+    voiceKeys,
+  };
+}
 
 /**
  * Whether a voice provider can be picked, given what the agent last reported.

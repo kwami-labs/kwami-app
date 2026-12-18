@@ -27,6 +27,7 @@ import {
   defaultBrain,
   normalizeBrain,
   parseBrainStatus,
+  withConnectedKeys,
   type BrainConfig,
   type BrainStatus,
 } from '@/lib/brain';
@@ -155,7 +156,6 @@ export const useVoiceStore = defineStore('voice', () => {
     sttExpandedProvider: null as string | null,
     ttsExpandedProvider: null as string | null,
     realtimeExpandedProvider: null as string | null,
-    realtimeVideoEnabled: false,
     /** The voice last chosen for each voice model (`modelVoiceKey`). */
     voiceByModel: {} as Record<string, string>,
     /** The voices marked to find again (`favoriteKey`). */
@@ -247,15 +247,23 @@ export const useVoiceStore = defineStore('voice', () => {
     return true;
   }
 
-  function applyBrainStatus(raw: unknown) {
-    const parsed = parseBrainStatus(raw);
-    if (!parsed) return;
-    brainStatus.value = parsed;
+  function keepBrainStatus(status: BrainStatus | null) {
+    if (!status) return;
+    brainStatus.value = status;
     try {
-      localStorage.setItem(BRAIN_STATUS_KEY, JSON.stringify(parsed));
+      localStorage.setItem(BRAIN_STATUS_KEY, JSON.stringify(status));
     } catch {
       // Storage full or blocked: the status is still live in memory.
     }
+  }
+
+  function applyBrainStatus(raw: unknown) {
+    keepBrainStatus(parseBrainStatus(raw));
+  }
+
+  /** Keys the user has connected: the models they open can be picked at once. */
+  function applyConnectedKeys(providers: readonly string[]) {
+    if (brainStatus.value) keepBrainStatus(withConnectedKeys(brainStatus.value, providers));
   }
 
   // Memory panel UI state
@@ -548,6 +556,7 @@ export const useVoiceStore = defineStore('voice', () => {
     brain,
     brainStatus,
     applyBrainStatus,
+    applyConnectedKeys,
     applyBrainInstructions,
     applyBrainBilling,
     memoryUI,
