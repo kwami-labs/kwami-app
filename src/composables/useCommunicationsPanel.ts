@@ -29,6 +29,7 @@ export function useCommunicationsPanel(mode: Ref<CommunicationsPanelMode>) {
   const searching = ref(false);
   const purchasing = ref(false);
   const releasing = ref(false);
+  const showPurchaseConfirm = ref(false);
   const showReleaseConfirm = ref(false);
   const callingTwilioDirect = ref(false);
   const callingWithAgent = ref(false);
@@ -38,7 +39,6 @@ export function useCommunicationsPanel(mode: Ref<CommunicationsPanelMode>) {
   const suggestedNumber = ref<NumberSearchResult | null>(null);
   const error = ref('');
   const statusMessage = ref('');
-  const whatsappSender = ref('');
   let loadNonce = 0;
 
   const activeKwamiId = computed(() => workspaceStore.activeWorkspaceId);
@@ -59,6 +59,7 @@ export function useCommunicationsPanel(mode: Ref<CommunicationsPanelMode>) {
   const showPhoneSections = computed(() => mode.value === 'all' || mode.value === 'phone');
   const showWhatsappSections = computed(() => mode.value === 'all' || mode.value === 'whatsapp');
   const showSmsSections = computed(() => mode.value === 'all' || mode.value === 'sms');
+  const showMessages = computed(() => mode.value !== 'phone');
   const showPhoneOperations = computed(() => mode.value === 'all' || mode.value === 'phone');
 
   const voiceChannels = computed(() =>
@@ -71,7 +72,14 @@ export function useCommunicationsPanel(mode: Ref<CommunicationsPanelMode>) {
     (snapshot.value?.channels || []).filter((channel) => channel.kind === 'sms'),
   );
   const recentCalls = computed(() => snapshot.value?.events.calls || []);
-  const recentMessages = computed(() => snapshot.value?.events.messages || []);
+  /** WhatsApp and SMS share one feed: each app shows only what came over its own channel. */
+  const recentMessages = computed(() => {
+    const messages = snapshot.value?.events.messages || [];
+    if (mode.value === 'all') return messages;
+    const own = mode.value === 'sms' ? smsChannels.value : whatsappChannels.value;
+    const ids = new Set(own.map((channel) => channel.id));
+    return messages.filter((message) => ids.has(message.channel_id));
+  });
 
   const selectedVoiceChannel = computed<ChannelRecord | null>(() => {
     const channels = voiceChannels.value;
@@ -98,7 +106,6 @@ export function useCommunicationsPanel(mode: Ref<CommunicationsPanelMode>) {
   });
   watch(selectedWhatsappChannel, (channel) => {
     communicationsStore.preferredWhatsappChannelId = channel?.id || null;
-    whatsappSender.value = channel?.provider_sender || '';
   });
   watch(selectedSmsChannel, (channel) => {
     communicationsStore.preferredSmsChannelId = channel?.id || null;
@@ -155,14 +162,18 @@ export function useCommunicationsPanel(mode: Ref<CommunicationsPanelMode>) {
       if (!results.length) {
         suggestedNumber.value = null;
         statusMessage.value = '';
-        error.value = `No numbers are currently available for ${communicationsStore.numberSearch.countryCode || 'US'}.`;
+        error.value = t('communications.noNumbersAvailable', {
+          country: communicationsStore.numberSearch.countryCode || 'US',
+        });
         return;
       }
 
       const index = Math.floor(Math.random() * results.length);
       // results is non-empty here (guarded above), so this always resolves.
       suggestedNumber.value = results[index] ?? results[0] ?? null;
-      statusMessage.value = `Found a number for ${communicationsStore.numberSearch.countryCode || 'US'}.`;
+      statusMessage.value = t('communications.numberFound', {
+        country: communicationsStore.numberSearch.countryCode || 'US',
+      });
     } catch (err) {
       error.value = err instanceof Error ? err.message : String(err);
     } finally {
@@ -174,20 +185,29 @@ export function useCommunicationsPanel(mode: Ref<CommunicationsPanelMode>) {
     const previous = suggestedNumber.value?.phoneNumber;
     await searchNumbers();
     if (suggestedNumber.value && previous && suggestedNumber.value.phoneNumber === previous) {
-      statusMessage.value =
-        'Refreshed search. Twilio returned the same top candidate; refresh again for another try.';
+      statusMessage.value = t('communications.sameSuggestion');
     }
   }
 
-  async function buyNumber(phoneNumber?: string) {
-    if (!activeKwamiId.value) return;
-    const selected = (phoneNumber || suggestedNumber.value?.phoneNumber || '').trim();
-    if (!selected) {
-      error.value = 'Find a number first, then purchase it.';
+  /** A number is a real, recurring cost, so nothing is bought on the first click. */
+  function openPurchaseConfirm() {
+    if (!activeKwamiId.value || !suggestedNumber.value) {
+      error.value = t('communications.findNumberFirst');
+      return;
+    }
+    error.value = '';
+    showPurchaseConfirm.value = true;
+  }
+
+  async function confirmPurchase() {
+    const selected = suggestedNumber.value?.phoneNumber;
+    if (!activeKwamiId.value || !selected) {
+      showPurchaseConfirm.value = false;
       return;
     }
     purchasing.value = true;
     error.value = '';
+    statusMessage.value = '';
     try {
       await purchaseKwamiNumber({
         kwamiId: activeKwamiId.value,
@@ -195,13 +215,18 @@ export function useCommunicationsPanel(mode: Ref<CommunicationsPanelMode>) {
         displayName: `${activeKwamiName.value} Line`,
         countryCode: communicationsStore.numberSearch.countryCode || 'US',
       });
-      statusMessage.value = `Assigned ${selected} to ${activeKwamiName.value}. WhatsApp and SMS are now active for this kwami.`;
-      suggestedNumber.value = null;
+      statusMessage.value = t('communications.numberAssigned', {
+        number: selected,
+        kwami: activeKwamiName.value,
+      });
       await loadCommunications(activeKwamiId.value);
+      suggestedNumber.value = null;
     } catch (err) {
       error.value = err instanceof Error ? err.message : String(err);
     } finally {
       purchasing.value = false;
+      // Closed on failure too: the reason shows in the panel behind it.
+      showPurchaseConfirm.value = false;
     }
   }
 
@@ -213,11 +238,9 @@ export function useCommunicationsPanel(mode: Ref<CommunicationsPanelMode>) {
       await configureWhatsappChannel({
         channelId: selectedWhatsappChannel.value.id,
         status: 'active',
-        providerSender:
-          whatsappSender.value || selectedWhatsappChannel.value.provider_sender || undefined,
         metadata: { configuredFromPanel: true },
       });
-      statusMessage.value = 'Updated WhatsApp sender configuration.';
+      statusMessage.value = t('communications.whatsappUpdated');
       if (activeKwamiId.value) await loadCommunications(activeKwamiId.value);
     } catch (err) {
       error.value = err instanceof Error ? err.message : String(err);
@@ -244,13 +267,13 @@ export function useCommunicationsPanel(mode: Ref<CommunicationsPanelMode>) {
         channelId: selectedVoiceChannel.value.id,
         releaseProviderResources: true,
       });
-      statusMessage.value = 'Phone number released.';
-      showReleaseConfirm.value = false;
+      statusMessage.value = t('communications.numberReleased');
       await loadCommunications(activeKwamiId.value);
     } catch (err) {
       error.value = err instanceof Error ? err.message : String(err);
     } finally {
       releasing.value = false;
+      showReleaseConfirm.value = false;
     }
   }
 
@@ -265,8 +288,7 @@ export function useCommunicationsPanel(mode: Ref<CommunicationsPanelMode>) {
         toNumber: communicationsStore.compose.callTarget.trim(),
         channelId: selectedVoiceChannel.value?.id,
       });
-      statusMessage.value =
-        'Twilio test call started (PSTN only — no LiveKit or agent). You should hear a short voice message.';
+      statusMessage.value = t('communications.testCallStarted');
       await loadCommunications(activeKwamiId.value);
     } catch (err) {
       error.value = err instanceof Error ? err.message : String(err);
@@ -287,7 +309,7 @@ export function useCommunicationsPanel(mode: Ref<CommunicationsPanelMode>) {
         channelId: selectedVoiceChannel.value?.id,
         waitUntilAnswered: true,
       });
-      statusMessage.value = 'Outbound call with Kwami agent queued (LiveKit + SIP).';
+      statusMessage.value = t('communications.agentCallStarted');
       await loadCommunications(activeKwamiId.value);
     } catch (err) {
       error.value = err instanceof Error ? err.message : String(err);
@@ -308,7 +330,7 @@ export function useCommunicationsPanel(mode: Ref<CommunicationsPanelMode>) {
         body: communicationsStore.compose.messageBody.trim(),
         channelId: selectedWhatsappChannel.value?.id,
       });
-      statusMessage.value = 'WhatsApp message sent.';
+      statusMessage.value = t('communications.whatsappSent');
       communicationsStore.compose.messageBody = '';
       await loadCommunications(activeKwamiId.value);
     } catch (err) {
@@ -350,17 +372,26 @@ export function useCommunicationsPanel(mode: Ref<CommunicationsPanelMode>) {
     const notes = Array.isArray(sharedInfrastructure.notes) ? sharedInfrastructure.notes : [];
     if (notes.length > 0 && typeof notes[0] === 'string') return notes[0];
     if (selectedVoiceChannel.value?.status === 'routing_pending') {
-      return 'The number has been purchased, but the shared LiveKit caller-ID sync is still pending.';
+      return t('communications.voiceRoutingPending');
     }
-    return 'Numbers bought here are synced onto shared platform trunks automatically. You do not need to pre-register each kwami number in the LiveKit dashboard.';
+    return t('communications.voiceSynced');
   });
 
+  const whatsappPending = computed(
+    () => !!selectedWhatsappChannel.value && selectedWhatsappChannel.value.status !== 'active',
+  );
   const voiceOutboundCapabilityStale = computed(() => {
     const caps = selectedVoiceChannel.value?.capabilities as Record<string, unknown> | undefined;
     return Boolean(caps && caps.outbound === false);
   });
   const canPlaceOutboundCall = computed(() =>
     Boolean(selectedVoiceChannel.value && communicationsStore.compose.callTarget.trim()),
+  );
+  const canSendMessage = computed(() =>
+    Boolean(
+      communicationsStore.compose.messageTarget.trim() &&
+      communicationsStore.compose.messageBody.trim(),
+    ),
   );
   const anyCallInProgress = computed(() => callingTwilioDirect.value || callingWithAgent.value);
 
@@ -374,11 +405,13 @@ export function useCommunicationsPanel(mode: Ref<CommunicationsPanelMode>) {
     showPhoneSections,
     showWhatsappSections,
     showSmsSections,
+    showMessages,
     showPhoneOperations,
     loading,
     searching,
     purchasing,
     releasing,
+    showPurchaseConfirm,
     showReleaseConfirm,
     callingTwilioDirect,
     callingWithAgent,
@@ -387,7 +420,7 @@ export function useCommunicationsPanel(mode: Ref<CommunicationsPanelMode>) {
     suggestedNumber,
     error,
     statusMessage,
-    whatsappSender,
+    whatsappPending,
     voiceChannels,
     whatsappChannels,
     smsChannels,
@@ -400,10 +433,12 @@ export function useCommunicationsPanel(mode: Ref<CommunicationsPanelMode>) {
     voiceInfrastructureNote,
     voiceOutboundCapabilityStale,
     canPlaceOutboundCall,
+    canSendMessage,
     anyCallInProgress,
     searchNumbers,
     refreshSuggestedNumber,
-    buyNumber,
+    openPurchaseConfirm,
+    confirmPurchase,
     enableWhatsappSender,
     openReleaseConfirm,
     confirmReleasePhone,

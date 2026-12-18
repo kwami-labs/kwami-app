@@ -35,11 +35,13 @@ const {
   showPhoneSections,
   showWhatsappSections,
   showSmsSections,
+  showMessages,
   showPhoneOperations,
   loading,
   searching,
   purchasing,
   releasing,
+  showPurchaseConfirm,
   showReleaseConfirm,
   callingTwilioDirect,
   callingWithAgent,
@@ -48,7 +50,7 @@ const {
   suggestedNumber,
   error,
   statusMessage,
-  whatsappSender,
+  whatsappPending,
   voiceChannels,
   whatsappChannels,
   smsChannels,
@@ -61,10 +63,12 @@ const {
   voiceInfrastructureNote,
   voiceOutboundCapabilityStale,
   canPlaceOutboundCall,
+  canSendMessage,
   anyCallInProgress,
   searchNumbers,
   refreshSuggestedNumber,
-  buyNumber,
+  openPurchaseConfirm,
+  confirmPurchase,
   enableWhatsappSender,
   openReleaseConfirm,
   confirmReleasePhone,
@@ -74,6 +78,15 @@ const {
   sendSms,
   refreshCurrentKwami,
 } = useCommunicationsPanel(modeRef);
+
+/** The other end of a call or a message: the kwami's own number says nothing. */
+function peer(direction: string | undefined, from?: string | null, to?: string | null) {
+  return direction === 'inbound' ? from || to : to || from;
+}
+
+function directionLabel(direction: string | undefined) {
+  return direction === 'inbound' ? t('communications.incoming') : t('communications.outgoing');
+}
 </script>
 
 <template>
@@ -83,6 +96,10 @@ const {
       <h2>{{ panelTitle }}</h2>
       <PanelHeaderControls />
     </div>
+
+    <!-- Outside the scrolling body: every action below reports here, in every mode. -->
+    <p v-if="statusMessage" class="panel-message status-text" role="status">{{ statusMessage }}</p>
+    <p v-if="error" class="panel-message error-text" role="alert">{{ error }}</p>
 
     <div class="panel-body">
       <AssistantConnections v-if="showOverview" />
@@ -114,8 +131,6 @@ const {
         <p class="muted-text infra-text">
           {{ t('communications.sharedInfraSummary') }}
         </p>
-        <p v-if="statusMessage" class="status-text">{{ statusMessage }}</p>
-        <p v-if="error" class="error-text">{{ error }}</p>
       </PanelSection>
 
       <PanelSection
@@ -185,7 +200,7 @@ const {
           icon="ph:shopping-cart-duotone"
           :loading="purchasing"
           :disabled="!activeKwamiId || !suggestedNumber"
-          @click="buyNumber()"
+          @click="openPurchaseConfirm"
         >
           {{ t('communications.purchaseSuggested') }}
         </BaseButton>
@@ -297,21 +312,17 @@ const {
           </div>
         </div>
         <p v-else class="muted-text">{{ t('communications.noWhatsappSender') }}</p>
-        <BaseInput
-          v-model="whatsappSender"
-          :label="t('communications.approvedSender')"
-          placeholder="whatsapp:+14155550123"
-          mono
-        />
-        <BaseButton
-          variant="secondary"
-          block
-          icon="ph:check-circle-duotone"
-          :disabled="!selectedWhatsappChannel"
-          @click="enableWhatsappSender"
-        >
-          {{ t('communications.markWhatsappReady') }}
-        </BaseButton>
+        <template v-if="whatsappPending">
+          <p class="warning-text">{{ t('communications.whatsappPending') }}</p>
+          <BaseButton
+            variant="secondary"
+            block
+            icon="ph:check-circle-duotone"
+            @click="enableWhatsappSender"
+          >
+            {{ t('communications.markWhatsappReady') }}
+          </BaseButton>
+        </template>
         <BaseInput
           v-model="communicationsStore.compose.messageTarget"
           :label="t('communications.recipient')"
@@ -330,7 +341,7 @@ const {
           block
           icon="ph:paper-plane-tilt-duotone"
           :loading="sending"
-          :disabled="!selectedWhatsappChannel || !communicationsStore.compose.messageBody.trim()"
+          :disabled="!selectedWhatsappChannel || !canSendMessage"
           @click="sendMessage"
         >
           {{ t('communications.sendWhatsapp') }}
@@ -372,7 +383,7 @@ const {
           block
           icon="ph:paper-plane-tilt-duotone"
           :loading="sending"
-          :disabled="!selectedSmsChannel || !communicationsStore.compose.messageBody.trim()"
+          :disabled="!selectedSmsChannel || !canSendMessage"
           @click="sendSms"
         >
           {{ t('communications.sendSms') }}
@@ -391,29 +402,44 @@ const {
         </div>
         <div v-for="call in recentCalls" :key="call.id" class="event-card">
           <strong>{{
-            call.to_number || call.from_number || t('communications.callFallback')
+            peer(call.direction, call.from_number, call.to_number) ||
+            t('communications.callFallback')
           }}</strong>
-          <span>{{ call.status }}</span>
+          <span>{{ directionLabel(call.direction) }} · {{ call.status }}</span>
           <small>{{ new Date(call.created_at).toLocaleString() }}</small>
         </div>
       </PanelSection>
 
       <PanelSection
-        v-if="showWhatsappSections"
+        v-if="showMessages"
         :title="t('communications.recentMessages')"
         icon="ph:chats-circle-duotone"
         collapsible
-        default-collapsed
+        :default-collapsed="showOverview"
       >
+        <BaseButton
+          variant="secondary"
+          size="sm"
+          icon="ph:arrows-clockwise-duotone"
+          :loading="loading"
+          @click="refreshCurrentKwami"
+        >
+          {{ t('communications.refresh') }}
+        </BaseButton>
         <div v-if="recentMessages.length === 0" class="muted-text">
           {{ t('communications.noMessageEvents') }}
         </div>
         <div v-for="message in recentMessages" :key="message.id" class="event-card">
           <strong>{{
-            message.to_address || message.from_address || t('communications.messageFallback')
+            peer(message.direction, message.from_address, message.to_address) ||
+            t('communications.messageFallback')
           }}</strong>
-          <span>{{ message.provider_status || t('communications.queued') }}</span>
+          <span
+            >{{ directionLabel(message.direction) }} ·
+            {{ message.provider_status || t('communications.queued') }}</span
+          >
           <small>{{ message.body || t('communications.noContent') }}</small>
+          <small v-if="message.error_message" class="error-text">{{ message.error_message }}</small>
         </div>
       </PanelSection>
 
@@ -421,6 +447,23 @@ const {
         {{ t('communications.loadingCommunications') }}
       </div>
     </div>
+
+    <ConfirmDialog
+      :open="showPurchaseConfirm"
+      :title="t('communications.confirmPurchaseTitle')"
+      icon="ph:shopping-cart-duotone"
+      :confirm-label="t('communications.confirmPurchase')"
+      confirm-variant="accent"
+      :cancel-label="t('communications.cancel')"
+      :loading="purchasing"
+      @confirm="confirmPurchase"
+      @cancel="showPurchaseConfirm = false"
+    >
+      <p>
+        <strong>{{ suggestedNumber?.phoneNumber }}</strong>
+      </p>
+      <p>{{ t('communications.confirmPurchaseDetails', { kwami: activeKwamiName }) }}</p>
+    </ConfirmDialog>
 
     <ConfirmDialog
       :open="showReleaseConfirm"
@@ -536,6 +579,13 @@ const {
 .error-text {
   color: var(--error);
   margin-top: 8px;
+}
+
+.panel-message {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--glass-border);
 }
 
 .warning-text {
