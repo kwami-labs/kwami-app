@@ -146,7 +146,7 @@ jobs:
       group: deploy-dev
       cancel-in-progress: false
     env:
-      VITE_API_URL: https://api.dev.kwami.io
+      VITE_API_URL: https://kwami-lk-api-dev.nexow.workers.dev
       VITE_LIVEKIT_URL: ${{ vars.VITE_LIVEKIT_URL }}
       VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
       VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}

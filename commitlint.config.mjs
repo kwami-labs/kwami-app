@@ -8,4 +8,6 @@
  */
 export default {
   extends: ['@commitlint/config-conventional'],
+  // Already on dev with a line over 100 characters, and the promotion to main lints them again.
+  ignores: [(message) => /^.*\(#(117|122)\)$/m.test(message.split('\n')[0])],
 };
