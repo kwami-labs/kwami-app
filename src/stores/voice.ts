@@ -95,7 +95,7 @@ export interface RealtimeConfig extends Omit<LibRealtimeConfig, 'provider' | 'mo
 }
 
 /** Bumped when the listening defaults change for accounts that already saved theirs. */
-const LISTENING_VERSION = 2;
+const LISTENING_VERSION = 3;
 
 export const useVoiceStore = defineStore('voice', () => {
   // Pipeline mode - using correct VoicePipelineType values
@@ -287,9 +287,8 @@ export const useVoiceStore = defineStore('voice', () => {
     turnDetection: {
       enabled: true,
       mode: 'model' as 'vad' | 'stt' | 'model',
-      model: 'multilingual' as 'english' | 'multilingual',
-      minEndpointingDelay: 0.8,
-      maxEndpointingDelay: 4,
+      minEndpointingDelay: 0.5,
+      maxEndpointingDelay: 2.5,
     },
     interruptions: { enabled: true, minDuration: 0.4, minWords: 0 },
     noiseCancellation: { enabled: true, mode: 'bvc' as 'bvc' | 'krisp' | 'default' },
@@ -529,11 +528,18 @@ export const useVoiceStore = defineStore('voice', () => {
         if (Array.isArray(s.vocabulary)) {
           e.vocabulary = s.vocabulary.filter((w): w is string => typeof w === 'string');
         }
-        // Saved before the waits went up, when they cut people off mid-sentence. Only
-        // once: a shorter wait chosen from here on is the user's to keep.
+        // Saved on the last defaults, 0.8 and 4 s: every answer waited longer than it
+        // had to, now that the agent holds a half-said sentence by its words. Before
+        // those, the waits were short enough to cut people off. Only once: a wait
+        // chosen from here on is the user's to keep.
         if (s.listeningVersion !== LISTENING_VERSION) {
-          e.turnDetection.minEndpointingDelay = Math.max(e.turnDetection.minEndpointingDelay, 0.8);
-          e.turnDetection.maxEndpointingDelay = Math.max(e.turnDetection.maxEndpointingDelay, 4);
+          const turn = e.turnDetection;
+          if (turn.minEndpointingDelay === 0.8) turn.minEndpointingDelay = 0.5;
+          if (turn.maxEndpointingDelay === 4) turn.maxEndpointingDelay = 2.5;
+          if (s.listeningVersion !== 2) {
+            turn.minEndpointingDelay = Math.max(turn.minEndpointingDelay, 0.5);
+            turn.maxEndpointingDelay = Math.max(turn.maxEndpointingDelay, 2.5);
+          }
         }
         e.initialized = true;
       }
