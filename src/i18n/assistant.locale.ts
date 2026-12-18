@@ -40,6 +40,8 @@ export const assistantEn = {
     googleMissingScopes: 'This link lacks some permissions. Connect it again to allow them.',
     googleReady: 'Gmail, Calendar, Drive, Docs, Contacts and Tasks',
     googleWaiting: 'Finish in your browser. This updates by itself.',
+    googleStatusFailed: 'Your Google accounts could not be checked.',
+    googleRetry: 'Retry',
     googleUpdated: 'Your Google accounts are up to date.',
     connectDone: 'Account connected.',
     connectWrongUser: 'This link was started by another Kwami user, so nothing was connected.',
@@ -76,6 +78,7 @@ export const assistantEn = {
     notifyCode: 'Code sent to that phone',
     notifyCodeSent: 'We sent a code to that phone. Enter it and save again.',
     notifyChannel: 'Send by',
+    reportsTimezone: 'Times follow this device: {timezone}.',
     save: 'Save',
     saved: 'Saved.',
     tool: {
@@ -140,6 +143,8 @@ export const assistantEs: typeof assistantEn = {
     googleMissingScopes: 'A esta conexión le faltan permisos. Vuelva a conectarla para darlos.',
     googleReady: 'Gmail, Calendar, Drive, Docs, Contactos y Tasks',
     googleWaiting: 'Termine en el navegador. Esto se actualizará solo.',
+    googleStatusFailed: 'No se pudieron comprobar sus cuentas de Google.',
+    googleRetry: 'Reintentar',
     googleUpdated: 'Sus cuentas de Google están al día.',
     connectDone: 'Cuenta conectada.',
     connectWrongUser:
@@ -178,6 +183,7 @@ export const assistantEs: typeof assistantEn = {
     notifyCode: 'Código enviado a ese teléfono',
     notifyCodeSent: 'Hemos enviado un código a ese teléfono. Escríbalo y guarde de nuevo.',
     notifyChannel: 'Enviar por',
+    reportsTimezone: 'Las horas siguen las de este dispositivo: {timezone}.',
     save: 'Guardar',
     saved: 'Guardado.',
     tool: {

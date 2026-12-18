@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { openUrl } from '@tauri-apps/plugin-opener';
 import PanelSection from '@/components/ui/PanelSection.vue';
 import BaseButton from '@/components/ui/BaseButton.vue';
 import BaseInput from '@/components/ui/BaseInput.vue';
 import { api, ApiError } from '@/lib/apiClient';
+import { openConsent } from '@/lib/openConsent';
 import { isTauri } from '@/lib/platform';
 import { useWorkspaceStore } from '@/stores/workspace';
 
@@ -29,20 +29,20 @@ const WAIT_LIMIT_MS = 180_000;
 const { t } = useI18n();
 const workspaceStore = useWorkspaceStore();
 
-const google = ref<GoogleStatus>({
-  configured: false,
-  connected: false,
-  email: null,
-  accounts: [],
-});
+/** Null until the API has answered: "not asked yet" must not read as "not configured". */
+const google = ref<GoogleStatus | null>(null);
+const googleError = ref('');
 const notifyTo = ref('');
 /** What is saved already. A different number has to be confirmed with a code sent to it. */
 const savedNumber = ref('');
 const notifyCode = ref('');
 const notifyProof = ref('');
 const notifyChannel = ref('whatsapp');
-const timezone = ref('Europe/Madrid');
+/** Reports go out at the hours of the person reading this, not of the server's default. */
+const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const reportsEnabled = ref(false);
+/** Saving what never loaded would overwrite the kwami's settings with blanks. */
+const settingsLoaded = ref(false);
 const busy = ref(false);
 const message = ref('');
 const googleMessage = ref('');
@@ -69,9 +69,10 @@ function stopWaiting() {
 
 /** Back from the browser: the page there can only say it is done, so ask again here. */
 async function refreshGoogle() {
-  const before = JSON.stringify(google.value.accounts);
+  const before = JSON.stringify(google.value?.accounts);
   try {
     google.value = await api.get<GoogleStatus>('/google/status');
+    googleError.value = '';
   } catch {
     return;
   }
@@ -91,42 +92,57 @@ function waitForGoogle() {
   }, WAIT_STEP_MS);
 }
 
-async function load() {
-  const kwamiId = workspaceStore.activeWorkspaceId;
-  if (!kwamiId) return;
+/** False when the API has no such route, so there is nothing to show or load. */
+async function loadGoogle(): Promise<boolean> {
   try {
     google.value = await api.get<GoogleStatus>('/google/status');
+    googleError.value = '';
   } catch (error) {
-    if (error instanceof ApiError && error.status === 404) available.value = false;
-    else message.value = errorText(error);
-    return;
+    if (error instanceof ApiError && error.status === 404) return false;
+    googleError.value = errorText(error);
   }
+  return true;
+}
+
+async function load() {
+  const kwamiId = workspaceStore.activeWorkspaceId;
+  settingsLoaded.value = false;
+  message.value = '';
+  notifyTo.value = '';
+  savedNumber.value = '';
+  reportsEnabled.value = false;
+  if (!kwamiId) return;
+  available.value = await loadGoogle();
+  if (!available.value) return;
   try {
     const { settings } = await api.get<{ settings: Record<string, unknown> }>(
       '/assistant/settings',
       { query: { kwami_id: kwamiId } },
     );
+    // Another kwami was picked meanwhile: its own load is on the way.
+    if (kwamiId !== workspaceStore.activeWorkspaceId) return;
     notifyTo.value = String(settings.notify_to ?? '');
     savedNumber.value = notifyTo.value;
     notifyChannel.value = String(settings.notify_channel ?? 'whatsapp');
-    timezone.value = String(settings.timezone ?? 'Europe/Madrid');
     reportsEnabled.value = Boolean(settings.reports_enabled);
+    settingsLoaded.value = true;
   } catch (error) {
-    message.value = errorText(error);
+    if (kwamiId === workspaceStore.activeWorkspaceId) message.value = errorText(error);
   }
 }
 
 async function connectGoogle() {
+  const consent = openConsent();
   busy.value = true;
   googleMessage.value = '';
   try {
     const { url } = await api.post<{ url: string }>('/google/connect', {
       desktop: isTauri(),
     });
-    if (isTauri()) await openUrl(url);
-    else window.open(url, '_blank', 'noopener');
+    await consent.go(url);
     waitForGoogle();
   } catch (error) {
+    consent.cancel();
     googleMessage.value = errorText(error);
   } finally {
     busy.value = false;
@@ -149,14 +165,16 @@ async function disconnectGoogle(email: string) {
 async function save() {
   busy.value = true;
   message.value = '';
+  const kwamiId = workspaceStore.activeWorkspaceId;
   const number = notifyTo.value.trim();
   try {
     if (number && number !== savedNumber.value && !notifyProof.value) {
       const { proof } = await api.post<{ proof: string }>('/assistant/settings/notify-code', {
-        kwami_id: workspaceStore.activeWorkspaceId,
+        kwami_id: kwamiId,
         notify_to: number,
         notify_channel: notifyChannel.value,
       });
+      if (kwamiId !== workspaceStore.activeWorkspaceId) return;
       notifyProof.value = proof;
       message.value = t('assistant.notifyCodeSent');
       return;
@@ -164,16 +182,17 @@ async function save() {
     const answer = await api.put<{ settings?: { notify_to?: string | null } }>(
       '/assistant/settings',
       {
-        kwami_id: workspaceStore.activeWorkspaceId,
+        kwami_id: kwamiId,
         notify_to: number || null,
         notify_channel: notifyChannel.value,
-        timezone: timezone.value,
+        timezone,
         reports_enabled: reportsEnabled.value,
         ...(notifyProof.value
           ? { notify_code: notifyCode.value.trim(), notify_proof: notifyProof.value }
           : {}),
       },
     );
+    if (kwamiId !== workspaceStore.activeWorkspaceId) return;
     savedNumber.value = answer?.settings?.notify_to ?? number;
     notifyTo.value = savedNumber.value;
     notifyProof.value = '';
@@ -186,8 +205,10 @@ async function save() {
   }
 }
 
+// Each kwami has its own reports and phone: the form follows whichever is active.
+watch(() => workspaceStore.activeWorkspaceId, load, { immediate: true });
+
 onMounted(() => {
-  void load();
   window.addEventListener('focus', refreshGoogle);
 });
 
@@ -199,8 +220,16 @@ onUnmounted(() => {
 
 <template>
   <PanelSection v-if="available" :title="t('assistant.googleTitle')" icon="ph:google-logo-duotone">
-    <p v-if="!google.configured">{{ t('assistant.googleNotConfigured') }}</p>
-    <template v-else>
+    <template v-if="googleError">
+      <p class="assistant-google-note" role="alert">
+        {{ t('assistant.googleStatusFailed') }} {{ googleError }}
+      </p>
+      <BaseButton size="sm" variant="secondary" @click="loadGoogle">
+        {{ t('assistant.googleRetry') }}
+      </BaseButton>
+    </template>
+    <p v-else-if="google && !google.configured">{{ t('assistant.googleNotConfigured') }}</p>
+    <template v-else-if="google">
       <p v-if="!google.accounts.length">{{ t('assistant.googleDisconnected') }}</p>
       <div v-for="account in google.accounts" :key="account.email" class="assistant-account">
         <p class="assistant-account__email">{{ account.email }}</p>
@@ -271,7 +300,10 @@ onUnmounted(() => {
         <option value="sms">SMS</option>
       </select>
     </label>
-    <BaseButton size="sm" :loading="busy" @click="save">{{ t('assistant.save') }}</BaseButton>
+    <p class="assistant-google-note">{{ t('assistant.reportsTimezone', { timezone }) }}</p>
+    <BaseButton size="sm" :loading="busy" :disabled="!settingsLoaded" @click="save">
+      {{ t('assistant.save') }}
+    </BaseButton>
     <p v-if="message" role="status">{{ message }}</p>
   </PanelSection>
 </template>
