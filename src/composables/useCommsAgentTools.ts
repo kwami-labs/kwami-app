@@ -299,6 +299,50 @@ export function useCommsAgentTools() {
   // Messaging
   // ---------------------------------------------------------------------------
 
+  /** The latest texts and WhatsApps, newest first, with the contact's name when there is one. */
+  async function readMessages(channel: unknown, person: unknown) {
+    const kwami = requireKwami();
+    if (!kwami.ok) return { success: false, message: kwami.message };
+    const wanted = asString(channel).trim().toLowerCase();
+    const who = asString(person).trim().toLowerCase();
+    try {
+      const [{ events }] = await Promise.all([
+        fetchKwamiCommunications(kwami.kwamiId),
+        contactsStore.fetchContacts(),
+      ]);
+      const names = new Map(
+        contactsStore.contacts.flatMap((c) =>
+          [c.phone_number, c.whatsapp_address]
+            .filter(Boolean)
+            .map((n) => [String(n).replace(/\D/g, ''), c.display_name] as const),
+        ),
+      );
+      const messages = events.messages
+        .map((m) => {
+          const incoming = m.direction !== 'outbound';
+          const address = (incoming ? m.from_address : m.to_address) ?? '';
+          const number = address.replace('whatsapp:', '');
+          return {
+            channel: address.startsWith('whatsapp:') ? 'whatsapp' : 'sms',
+            [incoming ? 'from' : 'to']: names.get(number.replace(/\D/g, '')) ?? number,
+            number,
+            text: (m.body ?? '').slice(0, 500),
+            at: m.created_at,
+          };
+        })
+        .filter((m) => !wanted || m.channel === wanted)
+        .filter((m) => !who || `${m.from ?? m.to} ${m.number}`.toLowerCase().includes(who))
+        .sort((a, b) => b.at.localeCompare(a.at))
+        .slice(0, 10);
+      return { success: true, messages };
+    } catch (error) {
+      return {
+        success: false,
+        message: t('comms.channelsFailed', { error: getErrorMessage(error) }),
+      };
+    }
+  }
+
   async function sendMessage(
     kind: 'sms' | 'whatsapp',
     to: unknown,
@@ -768,6 +812,16 @@ export function useCommsAgentTools() {
       },
       handler: async ({ to, body, express_order }) =>
         sendMessage('whatsapp', to, body, express_order),
+    });
+
+    instance.registerTool({
+      name: 'read_messages',
+      description: t('comms.toolDescReadMessages'),
+      parameters: {
+        channel: { type: 'string', enum: ['whatsapp', 'sms'] },
+        person: { type: 'string' },
+      },
+      handler: async ({ channel, person }) => readMessages(channel, person),
     });
 
     instance.registerTool({
