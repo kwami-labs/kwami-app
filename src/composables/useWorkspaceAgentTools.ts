@@ -40,6 +40,7 @@ import { useCommsAgentTools } from '@/composables/useCommsAgentTools';
 import { useAssistantAgentTools } from '@/composables/useAssistantAgentTools';
 import { useMcpAgentControls } from '@/composables/useMcpAgentControls';
 import { parseScaleChoice, useUiScale } from '@/composables/useUiScale';
+import { useConnectorAgentTools } from '@/composables/useConnectorAgentTools';
 import { useGoogleWorkspaceAgentTools } from '@/composables/useGoogleWorkspaceAgentTools';
 import { useLayoutAgentTools } from '@/composables/useLayoutAgentTools';
 import { useHudAgentTools } from '@/composables/useHudAgentTools';
@@ -74,6 +75,7 @@ const WORKSPACE_PANELS = [
   'enhancements',
   'history',
   'communications',
+  'connections',
   'soul',
   'memory',
   'tools',
@@ -101,6 +103,12 @@ const PANEL_ALIASES: Record<string, WorkspacePanel> = {
   chat: 'history',
   history: 'history',
   communications: 'communications',
+  connections: 'connections',
+  connectors: 'connections',
+  integrations: 'connections',
+  apps: 'connections',
+  conexiones: 'connections',
+  aplicaciones: 'connections',
   credits: 'credits',
   energy: 'credits',
   enhancements: 'enhancements',
@@ -289,6 +297,7 @@ export function useWorkspaceAgentTools() {
   const commsTools = useCommsAgentTools();
   const assistantTools = useAssistantAgentTools();
   const googleWorkspaceTools = useGoogleWorkspaceAgentTools();
+  const connectorTools = useConnectorAgentTools();
   const layoutTools = useLayoutAgentTools();
   const hudTools = useHudAgentTools();
   const outboundGate = useOutboundGate();
@@ -2538,6 +2547,8 @@ export function useWorkspaceAgentTools() {
     assistantTools.registerAssistantTools(instance);
     group('google');
     googleWorkspaceTools.registerGoogleWorkspaceTools(instance);
+    group('connectors');
+    connectorTools.registerConnectorTools(instance);
     group('interface');
     hudTools.registerHudTools(instance);
     layoutTools.registerLayoutTools(instance);

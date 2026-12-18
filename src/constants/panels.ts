@@ -27,6 +27,7 @@ export const SETTINGS_AGENT_PANELS = [
   'memory',
   'enhancements',
   'communications',
+  'connections',
   'tools',
   'access',
 ] as const;

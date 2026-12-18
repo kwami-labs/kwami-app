@@ -93,6 +93,9 @@ const SoulPanel = defineAsyncComponent(
 const MemoryPanel = defineAsyncComponent(
   () => import('@/components/panels/settings/memory/MemoryPanel.vue'),
 );
+const ConnectionsPanel = defineAsyncComponent(
+  () => import('@/components/panels/settings/connections/ConnectionsPanel.vue'),
+);
 const ToolsPanel = defineAsyncComponent(
   () => import('@/components/panels/settings/tools/ToolsPanel.vue'),
 );
@@ -614,6 +617,7 @@ onUnmounted(() => {
           <SoulPanel v-if="uiStore.activePanel === 'soul'" />
           <MemoryPanel v-if="uiStore.activePanel === 'memory'" />
           <ToolsPanel v-if="uiStore.activePanel === 'tools'" />
+          <ConnectionsPanel v-if="uiStore.activePanel === 'connections'" />
           <AccessPanel v-if="uiStore.activePanel === 'access'" />
           <InfoPanel v-if="uiStore.activePanel === 'info'" />
           <MetricsPanel v-if="uiStore.activePanel === 'metrics'" />

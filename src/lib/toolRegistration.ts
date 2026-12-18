@@ -21,6 +21,7 @@ export const TOOL_GROUPS = [
   'email',
   'calendar',
   'google',
+  'connectors',
   'companions',
   'extras',
   // The agent's own, server-side tools: shown from its tool_inventory report,
@@ -49,6 +50,7 @@ export const OPTIONAL_TOOL_GROUPS: ReadonlySet<ToolGroupId> = new Set<ToolGroupI
   'email',
   'calendar',
   'google',
+  'connectors',
   'companions',
   'extras',
 ]);

@@ -22,6 +22,7 @@ export const en = {
       transcription: 'Transcription',
       history: 'History',
       communications: 'Communications',
+      connections: 'Connections',
       phone: 'Phone',
       whatsapp: 'Whatsapp',
       sms: 'SMS',
