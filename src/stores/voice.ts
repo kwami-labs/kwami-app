@@ -41,6 +41,8 @@ import {
   upgradeStyle,
   type LiveKitCustomVoice,
 } from '@/lib/voicePersonas';
+import type { VoiceTuning } from '@/lib/voiceTuning';
+import { currentModel, currentTts } from '@/lib/retiredModels';
 
 const STORAGE_KEY = 'kwami-voice-config';
 /** What the agent last said about its brain: which keys it has, spend, tasks. */
@@ -372,15 +374,22 @@ export const useVoiceStore = defineStore('voice', () => {
           stt.value.model === LEGACY_DEFAULT_STT.model
         )
           stt.value = { ...stt.value, ...FAST_STT } as STTConfig;
+        stt.value.model = currentModel(stt.value.provider, stt.value.model) as STTConfig['model'];
       }
-      if (settings.llm && typeof settings.llm === 'object')
+      if (settings.llm && typeof settings.llm === 'object') {
         llm.value = { ...llm.value, ...settings.llm } as LLMConfig;
+        llm.value.model = currentModel(llm.value.provider, llm.value.model) as LLMConfig['model'];
+      }
       if (settings.tts && typeof settings.tts === 'object') {
-        tts.value = { ...tts.value, ...settings.tts } as TTSConfig;
+        tts.value = currentTts({ ...tts.value, ...settings.tts } as TTSConfig);
         if (tts.value.style) tts.value.style = upgradeStyle(tts.value.style);
       }
       if (settings.realtime && typeof settings.realtime === 'object') {
         realtime.value = { ...realtime.value, ...settings.realtime } as RealtimeConfig;
+        realtime.value.model = currentModel(
+          realtime.value.provider,
+          realtime.value.model,
+        ) as RealtimeConfig['model'];
         // A kwami saved with an earlier wording of Jarvis or Friday gets the current one.
         if (realtime.value.style) realtime.value.style = upgradeStyle(realtime.value.style);
       }

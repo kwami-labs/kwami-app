@@ -10,6 +10,8 @@
  * Sent as a `config_update` of type `brain`; persisted with the voice store.
  */
 
+import { currentModel } from './retiredModels';
+
 export type BrainProvider =
   | 'anthropic'
   | 'google'
@@ -284,17 +286,17 @@ export const MODEL_SUGGESTIONS: Record<BrainProvider, { model: string; label: st
     { model: 'claude-opus-5-5', label: 'Claude Opus 5.5' },
   ],
   google: [
-    { model: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash' },
-    { model: 'gemini-3-pro-preview', label: 'Gemini 3 Pro' },
+    { model: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash' },
+    { model: 'gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro' },
   ],
   openai: [
     { model: 'gpt-5.2', label: 'GPT-5.2' },
-    { model: 'gpt-5-mini', label: 'GPT-5 mini' },
+    { model: 'gpt-6-luna', label: 'GPT-6 Luna' },
   ],
   xai: [{ model: 'grok-4.7', label: 'Grok 4.7' }],
   openrouter: [{ model: 'openrouter/auto', label: 'OpenRouter Auto' }],
   groq: [{ model: 'openai/gpt-oss-120b', label: 'GPT-OSS 120B (Groq)' }],
-  deepseek: [{ model: 'deepseek-chat', label: 'DeepSeek Chat' }],
+  deepseek: [{ model: 'deepseek-flash', label: 'DeepSeek Flash' }],
   mistral: [{ model: 'mistral-large-latest', label: 'Mistral Large' }],
   local: [{ model: 'claude-sonnet-5-5', label: 'Claude Code (local)' }],
 };
@@ -342,7 +344,7 @@ export function defaultBrainModels(): BrainModel[] {
     rosterModel('claude-opus', 'Claude Opus 5.5', 'anthropic', 'claude-opus-5-5', 'expert', {
       council: true,
     }),
-    rosterModel('gemini-flash', 'Gemini 3.5 Flash', 'google', 'gemini-3.5-flash', 'search', {
+    rosterModel('gemini-flash', 'Gemini 3.6 Flash', 'google', 'gemini-3.6-flash', 'search', {
       council: true,
     }),
     rosterModel('claude-code', 'Claude Code (local)', 'local', 'claude-sonnet-5-5', 'code'),
@@ -390,7 +392,8 @@ function normalizeModel(raw: unknown): BrainModel | null {
   if (!BRAIN_PROVIDERS.includes(r.provider as BrainProvider)) return null;
   if (typeof r.model !== 'string' || !r.model.trim()) return null;
   const provider = r.provider as BrainProvider;
-  const model = r.model.trim();
+  const saved = r.model.trim();
+  const model = currentModel(provider, saved);
   const allowed = PROVIDER_ROLES[provider];
   const wanted = [...(Array.isArray(r.roles) ? r.roles : []), r.role];
   let roles = [...new Set(wanted)].filter((x): x is BrainRole => allowed.includes(x as BrainRole));
@@ -399,8 +402,14 @@ function normalizeModel(raw: unknown): BrainModel | null {
     roles = [allowed[0]];
   }
   return {
-    id: typeof r.id === 'string' && r.id ? r.id : model,
-    label: typeof r.label === 'string' ? r.label : model,
+    id: typeof r.id === 'string' && r.id ? r.id : saved,
+    // A label that names a withdrawn model goes with it; the id stays, others point at it.
+    label:
+      model !== saved
+        ? (MODEL_SUGGESTIONS[provider].find((s) => s.model === model)?.label ?? model)
+        : typeof r.label === 'string'
+          ? r.label
+          : model,
     provider,
     model,
     role: roles[0],

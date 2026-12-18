@@ -23,7 +23,7 @@ export const enginesEn = {
     liveAudioOnly:
       'That Live model only answers with its own voice, so the engine is now Live (no TTS).',
     hybridModelSwapped:
-      'Gemini Live only answers in audio, so Live + TTS uses OpenAI gpt-realtime to hear and think.',
+      'Gemini Live only answers in audio, so Live + TTS uses OpenAI gpt-realtime-2.1 to hear and think.',
     hybridUnavailable:
       'Live + TTS needs OpenAI Realtime and its key on the agent (OPENAI_API_KEY). The engine has not changed.',
     liveModelSection: 'Live model (hears and thinks)',
@@ -50,7 +50,7 @@ export const enginesEs: typeof enginesEn = {
     liveAudioOnly:
       'Ese modelo Live solo contesta con su propia voz, así que el motor pasa a Live (sin TTS).',
     hybridModelSwapped:
-      'Gemini Live solo contesta en audio, así que Live + TTS usa OpenAI gpt-realtime para oír y pensar.',
+      'Gemini Live solo contesta en audio, así que Live + TTS usa OpenAI gpt-realtime-2.1 para oír y pensar.',
     hybridUnavailable:
       'Live + TTS necesita OpenAI Realtime y su clave en el agente (OPENAI_API_KEY). El motor no ha cambiado.',
     liveModelSection: 'Modelo Live (oye y piensa)',

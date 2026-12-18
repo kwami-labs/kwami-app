@@ -53,7 +53,7 @@ async function check(p: BrainProvider) {
 }
 
 /** The voice engines this agent can use, once it has reported them. */
-const VOICE_ENGINES = ['elevenlabs', 'cartesia', 'deepgram', 'openai', 'gemini', 'rime'];
+const VOICE_ENGINES = ['elevenlabs', 'cartesia', 'deepgram', 'gemini', 'rime'];
 const voiceEngines = computed(() =>
   brainStatus.value
     ? VOICE_ENGINES.map((name) => ({

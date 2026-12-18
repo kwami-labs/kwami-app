@@ -70,7 +70,7 @@ describe('pipelines', () => {
   });
 
   it('offers gpt-realtime for Live + TTS unless the agent lacks its key', () => {
-    expect(hybridModelFor(GEMINI_LIVE, null)?.model).toBe('gpt-realtime');
+    expect(hybridModelFor(GEMINI_LIVE, null)?.model).toBe('gpt-realtime-2.1');
     const noOpenAI = parseBrainStatus({
       type: 'brain_status',
       voiceProviders: { realtime: { openai: false, google: true } },
@@ -108,7 +108,7 @@ describe('the voice store', () => {
     expect(store.setPipelineMode('hybrid')).toBe(true);
 
     expect(store.pipelineMode).toBe('hybrid');
-    expect(store.realtime.model).toBe('gpt-realtime');
+    expect(store.realtime.model).toBe('gpt-realtime-2.1');
     expect(store.realtime.voice).toBe('marin');
     expect(store.engineNotice).toBe('hybridModelSwapped');
     expect(store.voiceConfig.type).toBe('hybrid');

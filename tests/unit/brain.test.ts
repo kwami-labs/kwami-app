@@ -44,7 +44,7 @@ describe('brain config', () => {
       ['claude-haiku-5-5', 'fast'],
       ['claude-sonnet-5-5', 'standard'],
       ['claude-opus-5-5', 'expert'],
-      ['gemini-3.5-flash', 'search'],
+      ['gemini-3.6-flash', 'search'],
       ['claude-sonnet-5-5', 'code'],
     ]);
     expect(brain.splitTasks).toBe(true);
@@ -66,6 +66,28 @@ describe('brain config', () => {
     expect(brain.models[0]).toMatchObject({ id: 'gpt-5.2', council: true, enabled: true });
     expect(brain.council).toBe('research');
     expect(brain.executor.permissions).toBe('full_no_push');
+  });
+
+  it('moves a saved model its provider withdrew to the one that took its place', () => {
+    const { models } = normalizeBrain({
+      models: [
+        {
+          id: 'gem',
+          label: 'Gemini 3.5 Flash',
+          provider: 'google',
+          model: 'gemini-3.5-flash',
+          role: 'search',
+        },
+        { provider: 'openai', model: 'gpt-5-mini', role: 'fast' },
+        { label: 'Mine', provider: 'openai', model: 'gpt-5.2', role: 'expert' },
+      ],
+    });
+    // The id stays: the chosen director and default model point at it.
+    expect(models.map((m) => [m.id, m.label, m.model])).toEqual([
+      ['gem', 'Gemini 3.6 Flash', 'gemini-3.6-flash'],
+      ['gpt-5-mini', 'GPT-6 Luna', 'gpt-6-luna'],
+      ['gpt-5.2', 'Mine', 'gpt-5.2'],
+    ]);
   });
 
   it('treats a save from before the brain existed as the defaults', () => {

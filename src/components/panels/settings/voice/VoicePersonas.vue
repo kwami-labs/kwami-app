@@ -120,7 +120,6 @@ const ENGINE_LABELS: Record<VoiceEngine, [string, string]> = {
   elevenlabs: ['voicePersonas.engineElevenlabs', 'voicePersonas.engineElevenlabsHint'],
   cartesia: ['voicePersonas.engineCartesia', 'voicePersonas.engineCartesiaHint'],
   deepgram: ['voicePersonas.engineDeepgram', 'voicePersonas.engineDeepgramHint'],
-  'openai-tts': ['voicePersonas.engineOpenai', 'voicePersonas.engineOpenaiHint'],
   'gemini-tts': ['voicePersonas.engineTts', 'voicePersonas.engineTtsHint'],
   'gemini-live': ['voicePersonas.engineLive', 'voicePersonas.engineLiveHint'],
   'openai-realtime': [

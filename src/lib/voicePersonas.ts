@@ -46,7 +46,6 @@ export type VoiceGender = 'male' | 'female';
  * - elevenlabs: Flash v2.5, the fastest TTS (0.24 s to first audio);
  * - cartesia: Sonic 3.5 with Cartesia's own Spanish voices (0.44 s);
  * - deepgram: Aura 2, whose Spanish voices are models (0.74 s);
- * - openai-tts: tts-1, about 1 s;
  * - gemini-tts: the sound the user chose on 2026-10-09 -- but a free-tier key
  *   allows ten requests a day, after which the agent's fallback speaks;
  * - gemini-live / openai-realtime: one model that hears and speaks, and the
@@ -57,7 +56,6 @@ export type VoiceEngine =
   | 'elevenlabs'
   | 'cartesia'
   | 'deepgram'
-  | 'openai-tts'
   | 'gemini-tts'
   | 'gemini-live'
   | 'openai-realtime';
@@ -67,14 +65,13 @@ export const VOICE_ENGINES: readonly VoiceEngine[] = [
   'elevenlabs',
   'cartesia',
   'deepgram',
-  'openai-tts',
   'gemini-tts',
   'gemini-live',
   'openai-realtime',
 ];
 
 export const GEMINI_LIVE_MODEL = 'gemini-3.1-flash-live-preview';
-export const OPENAI_REALTIME_MODEL = 'gpt-realtime';
+export const OPENAI_REALTIME_MODEL = 'gpt-realtime-2.1';
 
 export interface EngineSpec {
   kind: 'standard' | 'realtime';
@@ -98,18 +95,10 @@ export const ENGINE_SPECS: Record<VoiceEngine, EngineSpec> = {
   cartesia: { kind: 'standard', provider: 'cartesia', model: 'sonic-3.5', readsDirection: false },
   // A Deepgram Aura voice *is* a model ("aura-2-nestor-es"): see `ttsFor`.
   deepgram: { kind: 'standard', provider: 'deepgram', model: 'aura-2', readsDirection: false },
-  // tts-1, not gpt-4o-mini-tts: the latter took 7-9 s for a sentence on
-  // 2026-10-20, tts-1 a steady second.
-  'openai-tts': {
-    kind: 'standard',
-    provider: 'openai',
-    model: 'tts-1',
-    readsDirection: false,
-  },
   'gemini-tts': {
     kind: 'standard',
     provider: 'gemini',
-    model: 'gemini-3.1-flash-tts-preview',
+    model: 'gemini-3.8-flash-tts',
     readsDirection: true,
   },
   'gemini-live': {
@@ -150,8 +139,8 @@ export const CLAUDE_VOICE_LLM = { provider: 'anthropic', model: 'claude-haiku-5-
 
 export const GEMINI_STANDARD = {
   stt: FAST_STT,
-  llm: { provider: 'google', model: 'gemini-3.5-flash' },
-  tts: { provider: 'gemini', model: 'gemini-3.1-flash-tts-preview' },
+  llm: { provider: 'google', model: 'gemini-3.5-flash-lite' },
+  tts: { provider: 'gemini', model: 'gemini-3.8-flash-tts' },
 } as const;
 
 /**
@@ -215,7 +204,6 @@ export interface VoicePersona {
   /** Voices on the other engines, suggested first (Spanish ones where they exist). */
   cartesia: readonly EngineVoice[];
   deepgram: readonly EngineVoice[];
-  openai: readonly EngineVoice[];
   openaiRealtime: readonly EngineVoice[];
   /** For a voice-design TTS later on. */
   designPrompt: string;
@@ -263,10 +251,6 @@ export const VOICE_PERSONAS: readonly VoicePersona[] = [
       { id: '58e531e3-b212-49df-adee-c335a19c2429', name: 'Gonzalo' },
     ],
     deepgram: [{ id: 'aura-2-nestor-es', name: 'Néstor' }],
-    openai: [
-      { id: 'onyx', name: 'Onyx' },
-      { id: 'ash', name: 'Ash' },
-    ],
     openaiRealtime: [
       { id: 'cedar', name: 'Cedar' },
       { id: 'ash', name: 'Ash' },
@@ -333,10 +317,6 @@ export const VOICE_PERSONAS: readonly VoicePersona[] = [
       { id: '1cc00672-e9d4-455e-b3fb-31dfb7aad231', name: 'Laura' },
     ],
     deepgram: [{ id: 'aura-2-celeste-es', name: 'Celeste' }],
-    openai: [
-      { id: 'nova', name: 'Nova' },
-      { id: 'coral', name: 'Coral' },
-    ],
     openaiRealtime: [
       { id: 'marin', name: 'Marin' },
       { id: 'shimmer', name: 'Shimmer' },
@@ -414,8 +394,6 @@ export function voiceSampleUrl(
     case 'cartesia':
     case 'deepgram':
       return engineSampleUrl(persona.id, engine, voiceLabel(voice));
-    case 'openai-tts':
-      return engineSampleUrl(persona.id, 'openai', voiceLabel(voice));
     default:
       return null;
   }
@@ -435,8 +413,6 @@ export function engineVoices(
       return persona.cartesia;
     case 'deepgram':
       return persona.deepgram;
-    case 'openai-tts':
-      return persona.openai;
     case 'openai-realtime':
       return persona.openaiRealtime;
     default:
@@ -448,7 +424,6 @@ export const TTS_ENGINE_BY_PROVIDER: Record<string, VoiceEngine> = {
   elevenlabs: 'elevenlabs',
   cartesia: 'cartesia',
   deepgram: 'deepgram',
-  openai: 'openai-tts',
 };
 
 /**
@@ -505,7 +480,6 @@ export function voiceLabel(voice: string, custom: readonly LiveKitCustomVoice[] 
       persona.elevenlabs,
       persona.cartesia,
       persona.deepgram,
-      persona.openai,
       persona.openaiRealtime,
     ]) {
       const match = list.find((v) => v.id === voice);
@@ -558,8 +532,8 @@ export function activePersona(voice: string, style: string): VoicePersona | null
         (p.voice === voice ||
           p.alternatives.includes(voice) ||
           isLiveKitVoice(voice) ||
-          [p.livekit, p.elevenlabs, p.cartesia, p.deepgram, p.openai, p.openaiRealtime].some(
-            (list) => list.some((v) => v.id === voice),
+          [p.livekit, p.elevenlabs, p.cartesia, p.deepgram, p.openaiRealtime].some((list) =>
+            list.some((v) => v.id === voice),
           )),
     ) ?? null
   );
