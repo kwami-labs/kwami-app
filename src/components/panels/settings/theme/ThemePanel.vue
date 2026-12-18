@@ -46,6 +46,13 @@ const sizeTabs = computed<{ value: PanelSizePreset; label: string; icon: string 
   { value: 'large', label: t('theme.sizeLarge'), icon: 'ph:selection-duotone' },
 ]);
 
+// On commit, not per key: "4" on the way to "400" is clamped, and the next key lands after it.
+function commitPresetWidth(preset: PanelSizePreset, input: HTMLInputElement) {
+  const width = parseInt(input.value);
+  if (width) uiStore.setPresetWidth(preset, width);
+  input.value = String(uiStore.sizePresets[preset].width);
+}
+
 // Current time for Auto mode display
 const currentTime = ref('');
 let timeInterval: ReturnType<typeof setInterval> | null = null;
@@ -237,15 +244,6 @@ function handleFileImport(event: Event) {
         />
       </div>
       <BaseSlider
-        :label="t('theme.gradientAngle')"
-        :modelValue="themeStore.gradientDirection"
-        @update:modelValue="themeStore.setGradientDirection($event)"
-        :min="0"
-        :max="360"
-        :step="15"
-        unit="°"
-      />
-      <BaseSlider
         :label="t('theme.saturation')"
         :modelValue="themeStore.saturation"
         @update:modelValue="themeStore.setSaturation($event)"
@@ -374,12 +372,7 @@ function handleFileImport(event: Event) {
                 :value="uiStore.sizePresets[tab.value].width"
                 :min="uiStore.MIN_PANEL_WIDTH"
                 :max="uiStore.MAX_PANEL_WIDTH"
-                @input="
-                  uiStore.setPresetWidth(
-                    tab.value,
-                    parseInt(($event.target as HTMLInputElement).value) || uiStore.MIN_PANEL_WIDTH,
-                  )
-                "
+                @change="commitPresetWidth(tab.value, $event.target as HTMLInputElement)"
               />
               <span class="width-unit">px</span>
             </div>
@@ -396,7 +389,7 @@ function handleFileImport(event: Event) {
       >
         <BaseToggle
           :label="t('theme.allowCustomResize')"
-          :modelValue="uiStore.allowCustomResize"
+          :modelValue="uiStore.canCustomResize"
           :disabled="themeStore.compactMode"
           @update:modelValue="uiStore.setAllowCustomResize($event)"
         />
