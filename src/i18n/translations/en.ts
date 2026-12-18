@@ -111,6 +111,7 @@ export const en = {
       invalidRange: 'End time must be after start time',
       saveFailed: 'Failed to save event',
       deleteFailed: 'Failed to delete event',
+      loadFailed: 'Your events could not be loaded.',
     },
     views: {
       month: 'Month',

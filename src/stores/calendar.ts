@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
-import { api, createRequestGuard, isAbortError } from '@/lib/apiClient';
+import { api, createRequestGuard } from '@/lib/apiClient';
 import { useWorkspaceStore } from '@/stores/workspace';
 
 export type CalendarEventType = 'meeting' | 'task' | 'personal' | 'reminder' | 'focus' | 'other';
@@ -63,7 +63,8 @@ export const useCalendarStore = defineStore('calendar', () => {
       events.value = data.events;
       return data.events;
     } catch (err) {
-      if (isAbortError(err) || !isCurrent()) return events.value;
+      // Only a newer load silences this one: a timeout is a failure like any other.
+      if (!isCurrent()) return events.value;
       error.value = err instanceof Error ? err.message : 'Failed to load events';
       throw err;
     } finally {

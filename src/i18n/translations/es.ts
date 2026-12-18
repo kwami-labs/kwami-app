@@ -111,6 +111,7 @@ export const es = {
       invalidRange: 'La hora de fin debe ser posterior al inicio',
       saveFailed: 'No se pudo guardar el evento',
       deleteFailed: 'No se pudo eliminar el evento',
+      loadFailed: 'No se pudieron cargar tus eventos.',
     },
     views: {
       month: 'Mes',
