@@ -13,6 +13,7 @@ import type {
   RealtimeModality,
   VoicePipelineConfig,
 } from 'kwami';
+import { i18n } from '@/i18n';
 import { defaultCharter, normalizeCharter, type CharterConfig } from '@/lib/charter';
 import {
   buildableMode,
@@ -110,7 +111,7 @@ export const useVoiceStore = defineStore('voice', () => {
   // STT Configuration
   // Defaults: the all-Gemini standard pipeline with Jarvis's voice, the sound
   // chosen on 2026-10-09 (lib/voicePersonas.ts). Only GOOGLE_API_KEY is needed.
-  const stt = ref<STTConfig>({ ...GEMINI_STANDARD.stt });
+  const stt = ref<STTConfig>({ ...GEMINI_STANDARD.stt, language: i18n.global.locale.value });
 
   // LLM Configuration
   const llm = ref<LLMConfig>({
@@ -169,6 +170,8 @@ export const useVoiceStore = defineStore('voice', () => {
     languageFilter: 'all',
     genderFilter: 'all',
     searchQuery: '',
+    /** The user picked the language they speak; until then it follows the app's. */
+    languageChosen: false,
   });
 
   // Soul panel UI state + persisted config
@@ -297,8 +300,28 @@ export const useVoiceStore = defineStore('voice', () => {
     vocabulary: [] as string[],
   });
 
+  /**
+   * The language to listen and speak in while the user has picked none: the one their
+   * character speaks when it has one of its own ('en' is only where that starts), else
+   * the app's. It was always Spanish, whoever was speaking.
+   */
+  function followLanguage() {
+    if (voiceUI.value.languageChosen) return;
+    const character = (soulConfig.value.language ?? '').split('-')[0]!.toLowerCase();
+    const language = (
+      character && character !== 'en' ? character : i18n.global.locale.value
+    ) as STTLanguage;
+    if (language !== stt.value.language) stt.value = { ...stt.value, language };
+  }
+  watch([() => soulConfig.value.language, i18n.global.locale], followLanguage, {
+    immediate: true,
+    flush: 'sync',
+  });
+
   // Update functions
   function updateSTT(config: Partial<STTConfig>) {
+    if (config.language && config.language !== stt.value.language)
+      voiceUI.value.languageChosen = true;
     stt.value = { ...stt.value, ...config };
   }
 
@@ -417,6 +440,14 @@ export const useVoiceStore = defineStore('voice', () => {
       }
       if (settings.voiceUI && typeof settings.voiceUI === 'object')
         voiceUI.value = { ...voiceUI.value, ...settings.voiceUI };
+      if (settings.stt && typeof settings.stt === 'object') {
+        // Saves from before the language could be picked all say 'es', the old fixed
+        // one, unless it was changed by voice: only that was a choice.
+        const saved = (settings.stt as Partial<STTConfig>).language;
+        voiceUI.value.languageChosen =
+          (settings.voiceUI as { languageChosen?: boolean } | undefined)?.languageChosen ??
+          (saved !== undefined && saved !== 'es');
+      }
       const soulUIFromSettings = (settings.soulUI ?? settings.personaUI) as
         Record<string, unknown> | undefined;
       const soulConfigFromSettings = (settings.soulConfig ?? settings.personaConfig) as
@@ -466,6 +497,7 @@ export const useVoiceStore = defineStore('voice', () => {
         }
         e.initialized = true;
       }
+      followLanguage();
     } catch (e) {
       console.warn('Failed to apply voice snapshot:', e);
     }

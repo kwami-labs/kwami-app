@@ -118,11 +118,12 @@ export const ENGINE_SPECS: Record<VoiceEngine, EngineSpec> = {
 export const isRealtimeEngine = (engine: VoiceEngine) => ENGINE_SPECS[engine].kind === 'realtime';
 
 /**
- * The ear of every standard engine: Deepgram Nova 3 in Spanish. Gemini's
+ * The ear of every standard engine: Deepgram Nova 3. It names no language: that is
+ * the user's (stores/voice.ts), and picking an engine must not change it. Gemini's
  * transcriber took 1.24 s after the end of speech to give its final text
  * (2026-10-20) and misheard "Jarvis"; Nova 3 took 0.3 s and heard it.
  */
-export const FAST_STT = { provider: 'deepgram', model: 'nova-3', language: 'es' } as const;
+export const FAST_STT = { provider: 'deepgram', model: 'nova-3' } as const;
 
 /** The STT the app shipped with before FAST_STT, upgraded on load. */
 export const LEGACY_DEFAULT_STT = {

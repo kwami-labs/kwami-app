@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useVoiceStore } from '@/stores/voice';
 import { useKwami } from '@/composables/useKwami';
 import { storeToRefs } from 'pinia';
+import type { STTConfig as LibSTTConfig } from 'kwami';
 import BasePanel from '@/components/ui/BasePanel.vue';
 import PanelSection from '@/components/ui/PanelSection.vue';
 import { panelIcons } from '@/constants/panel-icons';
+import BaseSelect from '@/components/ui/BaseSelect.vue';
 import BaseSlider from '@/components/ui/BaseSlider.vue';
 import ModelVoicePicker from '../models/ModelVoicePicker.vue';
 import VoicePersonas from './VoicePersonas.vue';
@@ -14,13 +16,65 @@ import VoiceThinking from './VoiceThinking.vue';
 import { voiceLock } from '@/lib/voicePersonas';
 
 const voiceStore = useVoiceStore();
-const { t } = useI18n();
-const { pipelineMode, tts, realtime } = storeToRefs(voiceStore);
+const { t, locale } = useI18n();
+const { pipelineMode, stt, tts, realtime } = storeToRefs(voiceStore);
 
 /** Set while a character voice is in use: the agent then keeps to it. */
 const lock = computed(() => voiceLock(pipelineMode.value, realtime.value, tts.value));
 const { kwami, isConnected } = useKwami();
 const panelIcon = panelIcons.voice ?? 'mdi:account-voice';
+
+// -- the language spoken -------------------------------------------------------------
+
+const { fetchSTTLanguagesByProvider, fetchAllLanguages } = useLanguagesApi();
+/** The codes the engine that listens takes; what the app itself speaks if unknown. */
+const languages = ref<string[]>([]);
+watch(
+  () => stt.value.provider,
+  async (provider) => {
+    const own = (await fetchSTTLanguagesByProvider(provider))?.languages ?? [];
+    // "multi" (it detects the language) only where that engine says it can.
+    const listed = own.length
+      ? own
+      : ((await fetchAllLanguages())?.languages ?? []).filter((l) => l.code !== 'multi');
+    if (provider !== stt.value.provider) return;
+    languages.value = listed.length ? listed.map((l) => l.code) : Object.keys(LOCALE_ENDONYMS);
+  },
+  { immediate: true },
+);
+function languageName(code: string): string {
+  if (code === 'multi') return t('voice.languageAuto');
+  try {
+    return new Intl.DisplayNames([locale.value], { type: 'language' }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+const languageOptions = computed(() =>
+  // The one in use always shows, even if this engine does not list it.
+  [...new Set([...languages.value, stt.value.language])]
+    .map((value) => ({ value, label: languageName(value) }))
+    .sort((a, b) => a.label.localeCompare(b.label)),
+);
+const language = computed({
+  get: () => stt.value.language,
+  set: (value) => {
+    voiceStore.updateSTT({ language: value });
+    if (isConnected.value) kwami.value?.agent.updateSttLive({ ...stt.value } as LibSTTConfig);
+  },
+});
+
+// -- speed ---------------------------------------------------------------------------
+
+/** The speeds this voice takes, or null when there is none to set. */
+const speeds = computed(() => (pipelineMode.value === 'realtime' ? null : speedRange(tts.value)));
+const speed = computed({
+  get: () => {
+    const [low, high] = speeds.value ?? [1, 1];
+    return Math.min(Math.max(tts.value.speed, low), high);
+  },
+  set: (value) => voiceStore.updateTTS({ speed: value }),
+});
 
 // Watch TTS speed changes for live updates
 watch(
@@ -44,6 +98,19 @@ watch(
     <!-- Who hears, who thinks, who speaks -->
     <PanelSection :title="t('mind.callTitle')" icon="ph:flow-arrow-duotone">
       <VoiceThinking />
+    </PanelSection>
+
+    <!-- Live hears any language by itself: there is none to set. -->
+    <PanelSection v-if="pipelineMode !== 'realtime'">
+      <div class="settings-form">
+        <BaseSelect
+          v-model="language"
+          :label="t('voice.spokenLanguage')"
+          icon="ph:translate-duotone"
+          :options="languageOptions"
+        />
+        <p class="setting-hint">{{ t('voice.spokenLanguageHint') }}</p>
+      </div>
     </PanelSection>
 
     <!-- Character voices: Jarvis and Friday -->
