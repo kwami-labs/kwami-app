@@ -18,6 +18,10 @@ import { useBlobXyzStore } from '@/stores/avatar.blob-xyz';
 import { useBlackHoleStore } from '@/stores/avatar.black-hole';
 import { useParticlesFaceStore } from '@/stores/avatar.particles-face';
 import { useElevenStore } from '@/stores/avatar.eleven';
+import { useEyeIrisStore } from '@/stores/avatar.eye-iris';
+import { useJarvisStore } from '@/stores/avatar.jarvis';
+import { useSceneBackground } from '@/composables/useSceneBackground';
+import { isLocalMedia, saveLocalMedia } from '@/utils/localMedia';
 import {
   useSceneStore,
   type GradientStop,
@@ -34,6 +38,9 @@ const blobStore = useBlobXyzStore();
 const blackHoleStore = useBlackHoleStore();
 const particlesFaceStore = useParticlesFaceStore();
 const elevenStore = useElevenStore();
+const eyeIrisStore = useEyeIrisStore();
+const jarvisStore = useJarvisStore();
+const { mediaError, hdriLoading } = useSceneBackground();
 
 // Re-export types for backwards compatibility
 export type { GradientStop, GradientOrb };
@@ -165,6 +172,18 @@ function getAvatarColors(): string[] {
   if (type === 'eleven') {
     return [...elevenStore.state.colors];
   }
+  if (type === 'eye-iris') {
+    const { base, accent, streak, collarette } = eyeIrisStore.state.color;
+    return [base, accent, streak, collarette]
+      .map(normalizeColorToHex)
+      .filter((c): c is string => Boolean(c));
+  }
+  if (type === 'jarvis') {
+    const { primary, secondary, accent, backgroundGlow } = jarvisStore.state.color;
+    return [primary, secondary, accent, backgroundGlow]
+      .map(normalizeColorToHex)
+      .filter((c): c is string => Boolean(c));
+  }
   if (type === 'particles-face') {
     return [particlesFaceStore.state.color, particlesFaceStore.state.secondaryColor]
       .map(normalizeColorToHex)
@@ -286,23 +305,22 @@ const customMediaPanels = reactive({
   hdri: false,
 });
 
-function handleImageUpload(event: Event) {
+async function handleUpload(event: Event, setUrl: (url: string) => void) {
   const input = event.target as HTMLInputElement;
-  if (input.files && input.files[0]) {
-    const file = input.files[0];
-    const url = URL.createObjectURL(file);
-    sceneStore.setImageUrl(url);
+  const file = input.files?.[0];
+  if (!file) return;
+  try {
+    setUrl(await saveLocalMedia(file));
+  } catch (err) {
+    console.warn('Failed to keep the uploaded file:', err);
+    mediaError.value = true;
   }
 }
 
-function handleVideoUpload(event: Event) {
-  const input = event.target as HTMLInputElement;
-  if (input.files && input.files[0]) {
-    const file = input.files[0];
-    const url = URL.createObjectURL(file);
-    sceneStore.setVideoUrl(url);
-  }
-}
+/** On commit, not per key: half a URL is not one to load. */
+const committed = (event: Event) => (event.target as HTMLInputElement).value.trim();
+/** An upload has no address of its own to show. */
+const shownUrl = (url: string) => (isLocalMedia(url) ? '' : url);
 
 function triggerImageUpload() {
   imageFileInput.value?.click();
@@ -541,6 +559,9 @@ const gradientPreviewStyle = computed(() => {
       </label>
     </div>
 
+    <p v-if="mediaError" class="media-error" role="alert">{{ t('scene.mediaError') }}</p>
+    <p v-else-if="hdriLoading" class="media-loading" role="status">{{ t('scene.hdriLoading') }}</p>
+
     <!-- Image Gallery & Settings -->
     <template v-if="background.media.type === 'image'">
       <input
@@ -548,7 +569,7 @@ const gradientPreviewStyle = computed(() => {
         type="file"
         accept="image/*"
         style="display: none"
-        @change="handleImageUpload"
+        @change="handleUpload($event, sceneStore.setImageUrl)"
       />
 
       <div class="media-gallery-header">
@@ -575,7 +596,8 @@ const gradientPreviewStyle = computed(() => {
         </button>
         <BaseInput
           :label="t('scene.orPasteUrl')"
-          v-model="background.media.image.url"
+          :model-value="shownUrl(background.media.image.url)"
+          @change="sceneStore.setImageUrl(committed($event))"
           :placeholder="t('scene.urlPlaceholder')"
         />
         <p class="cors-hint">{{ t('scene.corsRequired') }}</p>
@@ -620,7 +642,7 @@ const gradientPreviewStyle = computed(() => {
         type="file"
         accept="video/*"
         style="display: none"
-        @change="handleVideoUpload"
+        @change="handleUpload($event, sceneStore.setVideoUrl)"
       />
 
       <div class="media-gallery-header">
@@ -647,7 +669,8 @@ const gradientPreviewStyle = computed(() => {
         </button>
         <BaseInput
           :label="t('scene.orPasteUrl')"
-          v-model="background.media.video.url"
+          :model-value="shownUrl(background.media.video.url)"
+          @change="sceneStore.setVideoUrl(committed($event))"
           :placeholder="t('scene.urlPlaceholder')"
         />
         <p class="cors-hint">{{ t('scene.corsRequired') }}</p>
@@ -724,7 +747,8 @@ const gradientPreviewStyle = computed(() => {
       <div v-if="customMediaPanels.hdri" class="upload-settings">
         <BaseInput
           :label="t('scene.hdriUrl')"
-          v-model="background.media.hdri.url"
+          :model-value="background.media.hdri.url"
+          @change="sceneStore.setHdriUrl(committed($event))"
           :placeholder="t('scene.hdriPlaceholder')"
         />
         <p class="cors-hint">{{ t('scene.hdriHint') }}</p>
@@ -754,13 +778,6 @@ const gradientPreviewStyle = computed(() => {
           :min="0"
           :max="1"
           :step="0.05"
-        />
-        <BaseSlider
-          :label="t('scene.environmentLight')"
-          v-model="background.media.hdri.intensity"
-          :min="0"
-          :max="2"
-          :step="0.1"
         />
         <BaseSlider
           :label="t('scene.blur')"
@@ -1148,6 +1165,18 @@ const gradientPreviewStyle = computed(() => {
   font-size: 10px;
   color: var(--text-muted);
   margin: 0;
+}
+
+.media-error,
+.media-loading {
+  margin: 0 0 12px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.media-error {
+  color: var(--error);
 }
 
 /* Media Options (below gallery) */

@@ -300,8 +300,22 @@ export const useSceneStore = defineStore('scene', () => {
     background.media.type = type;
   }
 
+  /**
+   * The default overlay is opaque and lies on top of the media, so a picture someone chose
+   * stayed behind black. Off, not transparent: its settings are there to turn back on.
+   */
+  function uncoverMedia() {
+    const { gradient } = background;
+    const seeThrough =
+      gradient.opacity < 1 ||
+      gradient.blendMode !== 'normal' ||
+      (['linear', 'radial'].includes(gradient.type) && gradient.stops.some((s) => s.opacity < 1));
+    if (!seeThrough) gradient.enabled = false;
+  }
+
   function setImageUrl(url: string) {
     background.media.image.url = url;
+    if (url) uncoverMedia();
   }
 
   function setImageFit(fit: MediaFit) {
@@ -314,6 +328,7 @@ export const useSceneStore = defineStore('scene', () => {
 
   function setVideoUrl(url: string) {
     background.media.video.url = url;
+    if (url) uncoverMedia();
   }
 
   function setVideoFit(fit: MediaFit) {
@@ -334,6 +349,7 @@ export const useSceneStore = defineStore('scene', () => {
 
   function setHdriUrl(url: string) {
     background.media.hdri.url = url;
+    if (url) uncoverMedia();
   }
 
   function setHdriIntensity(intensity: number) {

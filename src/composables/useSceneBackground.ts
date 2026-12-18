@@ -2,6 +2,7 @@ import { ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useKwami } from '@/composables/useKwami';
 import { useSceneStore, type BlendMode, type GradientOrb } from '@/stores/scene';
+import { resolveMediaUrl } from '@/utils/localMedia';
 import * as THREE from 'three';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 
@@ -16,9 +17,10 @@ type ManagedVideoElement = HTMLVideoElement & {
 // Singleton state
 let initialized = false;
 let currentHdriTexture: THREE.DataTexture | null = null;
-let currentHdriEnvironment: THREE.Texture | null = null;
 let currentImageElement: HTMLImageElement | null = null;
 let currentImageUrl = '';
+/** The setting the video element was loaded from, which is not its `src` for an upload. */
+let currentVideoUrl = '';
 let videoElement: ManagedVideoElement | null = null;
 let videoAnimationFrame: number | null = null;
 let videoFrameCallbackHandle: number | null = null;
@@ -72,6 +74,8 @@ void main() {
 `;
 
 const hdriLoading = ref(false);
+/** The chosen media could not be loaded, so the background is not what the settings say. */
+const mediaError = ref(false);
 
 export function useSceneBackground() {
   const { kwami } = useKwami();
@@ -131,11 +135,6 @@ export function useSceneBackground() {
     if (hdriBlitMaterial?.uniforms?.envMap) {
       hdriBlitMaterial.uniforms.envMap.value = null;
     }
-
-    if (currentHdriEnvironment && currentHdriEnvironment !== currentHdriTexture) {
-      currentHdriEnvironment.dispose();
-    }
-    currentHdriEnvironment = null;
 
     if (currentHdriTexture) {
       currentHdriTexture.dispose();
@@ -266,7 +265,13 @@ export function useSceneBackground() {
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
       ctx.clearRect(0, 0, COMPOSITE_SIZE, COMPOSITE_SIZE);
-      ctx.drawImage(raster, 0, 0, COMPOSITE_SIZE, COMPOSITE_SIZE);
+      // The overlay makes a flat picture of the sky, which backgroundBlurriness does not reach.
+      // Drawn larger by the radius, so that the blur does not fade the edges.
+      const radius = background.value.media.hdri.blur * 40;
+      ctx.filter = radius > 0 ? `blur(${radius}px)` : 'none';
+      const size = COMPOSITE_SIZE + radius * 4;
+      ctx.drawImage(raster, -radius * 2, -radius * 2, size, size);
+      ctx.filter = 'none';
 
       const gradientLayer = renderGradientLayer(COMPOSITE_SIZE, COMPOSITE_SIZE);
       if (gradientLayer) {
@@ -304,10 +309,16 @@ export function useSceneBackground() {
     }
   }
 
+  function revokeBlob(url: string) {
+    if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+  }
+
   function cleanupVideoElement() {
     stopVideoLoop();
+    currentVideoUrl = '';
     const existingVideo = getHiddenVideoElement();
     if (existingVideo) {
+      revokeBlob(existingVideo.src);
       existingVideo.pause();
       existingVideo.src = '';
       existingVideo.remove();
@@ -548,11 +559,12 @@ export function useSceneBackground() {
     const scene = getScene();
     if (!scene) return;
 
-    const { intensity, opacity } = background.value.media.hdri;
+    const { intensity, opacity, blur } = background.value.media.hdri;
     scene.renderer.toneMappingExposure = 1;
     const compositeSky =
       background.value.gradient.enabled && scene.scene.background === compositeTexture;
     scene.scene.backgroundIntensity = compositeSky ? 1 : Math.max(0, Math.min(1, opacity));
+    scene.scene.backgroundBlurriness = blur;
     scene.scene.environmentIntensity = Math.max(0, intensity);
   }
 
@@ -563,9 +575,11 @@ export function useSceneBackground() {
     const scene = getScene();
     if (!scene) return;
 
-    const { hdri } = background.value.media;
+    const { url } = background.value.media.hdri;
+    mediaError.value = false;
 
-    if (!hdri.url) {
+    if (!url) {
+      hdriLoading.value = false;
       disposeHdriResources();
       scene.scene.background = null;
       scene.scene.environment = null;
@@ -576,34 +590,33 @@ export function useSceneBackground() {
     }
 
     hdriLoading.value = true;
+    const replaced = () =>
+      background.value.media.type !== 'hdri' || background.value.media.hdri.url !== url;
 
     const rgbeLoader = new RGBELoader();
     rgbeLoader.load(
-      hdri.url,
+      url,
       (texture) => {
+        if (replaced()) {
+          texture.dispose();
+          return;
+        }
         disposeHdriResources();
 
         texture.mapping = THREE.EquirectangularReflectionMapping;
         currentHdriTexture = texture;
-        currentHdriEnvironment = texture;
 
         scene.scene.environment = texture;
-
-        if (hdri.blur > 0) {
-          const pmremGenerator = new THREE.PMREMGenerator(scene.renderer);
-          pmremGenerator.compileEquirectangularShader();
-          currentHdriEnvironment = pmremGenerator.fromEquirectangular(texture).texture;
-          scene.scene.environment = currentHdriEnvironment;
-          pmremGenerator.dispose();
-        }
 
         refreshHdriBackgroundDisplay();
         hdriLoading.value = false;
       },
       undefined,
       (error) => {
+        if (replaced()) return;
         console.warn('Failed to load HDRI:', error);
         hdriLoading.value = false;
+        mediaError.value = true;
       },
     );
   }
@@ -643,27 +656,32 @@ export function useSceneBackground() {
       return;
     }
 
+    mediaError.value = false;
     const loadToken = ++imageLoadToken;
     const image = new Image();
-    if (!url.startsWith('blob:')) {
-      image.crossOrigin = 'anonymous';
-    }
 
     image.onload = () => {
+      // Decoded: an upload has no further use for its URL.
+      revokeBlob(image.src);
       if (loadToken !== imageLoadToken) return;
       currentImageElement = image;
       currentImageUrl = url;
       compositeBackground(image, opacity, fit);
     };
 
-    image.onerror = () => {
+    const onError = () => {
       if (loadToken !== imageLoadToken) return;
       console.warn('Failed to load background image:', url);
+      mediaError.value = true;
       clearImageCache();
       compositeBackground();
     };
+    image.onerror = onError;
 
-    image.src = url;
+    resolveMediaUrl(url).then((src) => {
+      if (!src.startsWith('blob:')) image.crossOrigin = 'anonymous';
+      image.src = src;
+    }, onError);
   }
 
   function updateMediaBackground() {
@@ -673,6 +691,7 @@ export function useSceneBackground() {
     if (!scene) return;
 
     const { media } = background.value;
+    mediaError.value = false;
 
     if (media.type !== 'video') {
       cleanupVideoElement();
@@ -686,8 +705,10 @@ export function useSceneBackground() {
     if (media.type !== 'hdri') {
       disposeHdriResources();
       disposeHdriBlitPipeline();
+      hdriLoading.value = false;
       scene.renderer.toneMappingExposure = 1;
       scene.scene.backgroundIntensity = 1;
+      scene.scene.backgroundBlurriness = 0;
       scene.scene.environmentIntensity = 1;
     }
 
@@ -728,12 +749,6 @@ export function useSceneBackground() {
 
     if (!video) return;
 
-    if (!url.startsWith('blob:')) {
-      video.crossOrigin = 'anonymous';
-    } else {
-      video.removeAttribute('crossOrigin');
-    }
-
     video.muted = muted;
     video.loop = loop;
     video.playsInline = true;
@@ -755,16 +770,30 @@ export function useSceneBackground() {
     const onError = () => {
       video?.removeEventListener('canplay', onCanPlay);
       video?.removeEventListener('error', onError);
+      if (currentVideoUrl !== url) return;
       console.warn('Failed to load video. Check the URL or file format.');
+      mediaError.value = true;
+      // So that choosing it again tries again.
+      currentVideoUrl = '';
       compositeBackground();
     };
 
     video.addEventListener('canplay', onCanPlay);
     video.addEventListener('error', onError);
 
-    if (video.src !== url) {
-      video.src = url;
-      video.load();
+    if (currentVideoUrl !== url) {
+      currentVideoUrl = url;
+      resolveMediaUrl(url).then((src) => {
+        if (!video || currentVideoUrl !== url) {
+          revokeBlob(src);
+          return;
+        }
+        revokeBlob(video.src);
+        // A null crossOrigin removes the attribute, which a blob: URL must not have.
+        video.crossOrigin = src.startsWith('blob:') ? null : 'anonymous';
+        video.src = src;
+        video.load();
+      }, onError);
     } else if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
       onCanPlay();
     }
@@ -859,7 +888,7 @@ export function useSceneBackground() {
     watch(() => background.value.media.hdri.url, loadHdriEnvironment);
     watch(() => background.value.media.hdri.intensity, updateHdriProperties);
     watch(() => background.value.media.hdri.opacity, updateHdriProperties);
-    watch(() => background.value.media.hdri.blur, loadHdriEnvironment);
+    watch(() => background.value.media.hdri.blur, updateHdriProperties);
 
     const markGradientDirty = () => {
       updateGradientOverlay();
@@ -911,6 +940,7 @@ export function useSceneBackground() {
   return {
     initialize,
     hdriLoading,
+    mediaError,
     updateMediaBackground,
     updateGradientOverlay,
   };

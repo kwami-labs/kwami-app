@@ -818,7 +818,9 @@ export const en = {
     hdriPlaceholder: 'https://.../.hdr',
     hdriHint: 'Use Poly Haven or similar CORS-enabled sources.',
     backgroundOpacity: 'Background opacity',
-    environmentLight: 'Environment light',
+    mediaError:
+      'This background could not be loaded. A link must allow other sites to use it, and an uploaded file is only in the browser where you uploaded it.',
+    hdriLoading: 'Loading the environment...',
     blur: 'Blur',
     overlayBackground: 'Overlay Background',
     enabled: 'Enabled',

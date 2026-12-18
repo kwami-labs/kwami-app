@@ -827,7 +827,9 @@ export const es = {
     hdriPlaceholder: 'https://.../.hdr',
     hdriHint: 'Usa Poly Haven u otras fuentes con CORS.',
     backgroundOpacity: 'Opacidad de fondo',
-    environmentLight: 'Luz de entorno',
+    mediaError:
+      'No se ha podido cargar este fondo. Un enlace debe permitir que otros sitios lo usen, y un archivo subido solo está en el navegador donde lo subiste.',
+    hdriLoading: 'Cargando el entorno...',
     blur: 'Desenfoque',
     overlayBackground: 'Fondo superpuesto',
     enabled: 'Activado',
