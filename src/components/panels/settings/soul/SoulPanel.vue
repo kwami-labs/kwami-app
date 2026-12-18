@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, reactive, onMounted, watch, computed } from 'vue';
+import { ref, onBeforeUnmount, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useToast } from 'vue-toastification';
 import { useKwami } from '@/composables/useKwami';
@@ -15,21 +15,22 @@ import BaseTagInput from '@/components/ui/BaseTagInput.vue';
 import PanelHeaderControls from '@/components/ui/PanelHeaderControls.vue';
 import CharterSettings from './CharterSettings.vue';
 import { soulPresets, templateCategories, type SoulPreset } from '@/presets/agent/soul-presets';
-import { charterForPreset } from '@/lib/charter';
+import { charterForPreset, defaultCharter } from '@/lib/charter';
+import { soulFromFile, type SoulState } from '@/lib/soulFile';
 import { panelIcons } from '@/constants/panel-icons';
-import { useThemeStore } from '@/stores/theme';
 import { translateApiUserMessage } from '@/utils/translateApiMessage';
 
 const toast = useToast();
 const { t } = useI18n();
 
 const { kwami, isConnected } = useKwami();
-const themeStore = useThemeStore();
-const isRightSidebar = computed(() => themeStore.sidebarPosition === 'right');
 const voiceStore = useVoiceStore();
 const workspaceStore = useWorkspaceStore();
 const authStore = useAuthStore();
-const { soulUI, soulConfig: savedSoulConfig } = storeToRefs(voiceStore);
+// The form is bound to the store, like CharterSettings: with a copy of its own, a
+// kwami switched or a tone changed by voice left the old values here, and the next
+// edit wrote all of them over the new soul.
+const { soulUI, soulConfig: soul } = storeToRefs(voiceStore);
 
 // Persisted template selection state via store
 const selectedCategory = computed({
@@ -65,99 +66,70 @@ function selectCategory(categoryId: string | null) {
   selectedCategory.value = selectedCategory.value === categoryId ? null : categoryId;
 }
 
+/**
+ * Change the soul: the store and the kwami at once, the running agent a moment
+ * later. It rebuilds its instructions on every update, so a letter at a time is
+ * a rebuilt prompt per letter (and on Gemini Live, a resent one).
+ */
+let pushTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingRename: { id: string; name: string } | null = null;
+
+function edit(changes: Partial<SoulState>) {
+  soul.value = { ...soul.value, ...changes };
+  kwami.value?.soul.updateConfig(changes);
+  if (promptPreview.value) promptPreview.value = kwami.value?.soul.getSystemPrompt() ?? '';
+  if (pushTimer) clearTimeout(pushTimer);
+  pushTimer = setTimeout(push, 600);
+}
+
+function push() {
+  if (pushTimer) clearTimeout(pushTimer);
+  pushTimer = null;
+  if (pendingRename) {
+    const { id, name } = pendingRename;
+    pendingRename = null;
+    void workspaceStore.updateKwami(id, { name }, authStore.userId);
+  }
+  if (kwami.value && isConnected.value) {
+    // As it is now: after a kwami switch that is the new kwami's soul.
+    kwami.value.agent.syncConfigToBackend('soul', { ...soul.value });
+  }
+}
+
+onBeforeUnmount(() => {
+  if (pushTimer) push();
+});
+
+function rename(name: string) {
+  const id = workspaceStore.activeWorkspaceId;
+  // The id is taken now: by the time it is saved the user may be on another kwami.
+  if (id && name.trim()) pendingRename = { id, name: name.trim() };
+  edit({ name });
+}
+
 function applyTemplate(template: SoulPreset) {
-  if (!kwami.value) return;
-
   selectedTemplateId.value = template.id;
-
-  // The English presets are language-neutral templates and leave the user's
-  // language alone. A preset written for another language (Jarvis, es-ES) only
-  // works in it, so it brings the language along and persists it.
-  const language = template.language !== 'en' ? template.language : savedSoulConfig.value.language;
-  const charter = charterForPreset(template.charter, savedSoulConfig.value.charter);
-  savedSoulConfig.value = { ...savedSoulConfig.value, language, charter };
-
-  const soulConfig = {
+  edit({
     name: template.name,
-    language,
-    charter: { ...charter },
+    // The English presets are language-neutral templates and leave the user's
+    // language alone. A preset written for another language (Jarvis, es-ES) only
+    // works in it, so it brings the language along and persists it.
+    language: template.language !== 'en' ? template.language : soul.value.language,
+    charter: charterForPreset(template.charter, soul.value.charter),
     personality: template.personality,
     systemPrompt: template.systemPrompt,
     traits: [...template.traits],
     conversationStyle: template.conversationStyle,
     responseLength: template.responseLength,
-    emotionalTone: template.emotionalTone as
-      | 'neutral'
-      | 'warm'
-      | 'enthusiastic'
-      | 'calm'
-      | 'playful'
-      | 'confident'
-      | 'serious'
-      | 'compassionate',
-    emotionalTraits: { ...template.emotionalTraits },
-  };
-
-  kwami.value.soul.updateConfig(soulConfig);
-  syncSoulToBackend(soulConfig);
-  syncFromKwami();
+    emotionalTone: template.emotionalTone as SoulState['emotionalTone'],
+    emotionalTraits: { ...soul.value.emotionalTraits, ...template.emotionalTraits },
+  });
 }
 
-/**
- * Sync soul changes to the backend agent (if connected)
- */
-function syncSoulToBackend(soulConfig?: Record<string, unknown>) {
-  if (!kwami.value || !isConnected.value) return;
-
-  const configToSync = soulConfig ?? {
-    name: config.name,
-    language: savedSoulConfig.value.language,
-    personality: config.personality,
-    systemPrompt: config.systemPrompt,
-    traits: traits.value,
-    conversationStyle: config.conversationStyle,
-    responseLength: config.responseLength,
-    emotionalTone: config.emotionalTone,
-    emotionalTraits: { ...emotionalTraits },
-    charter: { ...savedSoulConfig.value.charter },
-  };
-
-  kwami.value.agent.syncConfigToBackend('soul', configToSync);
-  console.log('📤 Synced soul to backend:', configToSync);
-}
-
-// State
-const config = reactive({
-  name: '',
-  personality: '',
-  conversationStyle: '',
-  responseLength: 'medium' as 'short' | 'medium' | 'long',
-  emotionalTone: 'neutral' as
-    | 'neutral'
-    | 'warm'
-    | 'enthusiastic'
-    | 'calm'
-    | 'playful'
-    | 'confident'
-    | 'serious'
-    | 'compassionate',
-  systemPrompt: '',
-});
-
-const traits = ref<string[]>([]);
-
-const emotionalTraits = reactive({
-  happiness: 0,
-  energy: 0,
-  confidence: 0,
-  calmness: 0,
-  optimism: 0,
-  socialness: 0,
-  patience: 0,
-  empathy: 0,
-  curiosity: 0,
-  creativity: 0,
-});
+/** An adaptive charter sets the length per answer, and the agent ignores this one. */
+const lengthIsAdaptive = computed(
+  () => soul.value.charter.enabled && soul.value.charter.adaptiveLength,
+);
 
 const emotionalTraitDefs = computed(
   () =>
@@ -225,184 +197,14 @@ const emotionalTraitDefs = computed(
     ] as const,
 );
 
-// Sync from Kwami and mirror to persisted store
-function syncFromKwami() {
-  if (!kwami.value) return;
+const promptPreview = ref('');
 
-  // Prevent watchers from firing during sync
-  isSyncing = true;
-
-  try {
-    const pConfig = kwami.value.soul.getConfig();
-
-    config.name = pConfig.name || 'Kwami';
-    config.personality = pConfig.personality || '';
-    config.conversationStyle = pConfig.conversationStyle || 'friendly';
-    config.responseLength = pConfig.responseLength || 'medium';
-    config.emotionalTone = pConfig.emotionalTone || 'neutral';
-    config.systemPrompt = pConfig.systemPrompt || '';
-
-    traits.value = [...kwami.value.soul.getTraits()];
-
-    if (pConfig.emotionalTraits) {
-      Object.assign(emotionalTraits, pConfig.emotionalTraits);
-    }
-
-    // Mirror to store for persistence across reloads
-    saveToStore();
-  } finally {
-    // Re-enable watchers after sync completes (use setTimeout to ensure all reactive updates are processed)
-    setTimeout(() => {
-      isSyncing = false;
-    }, 0);
-  }
-}
-
-// Save current local state to the persisted store
-function saveToStore() {
-  savedSoulConfig.value = {
-    // Spread first so fields this panel does not own (currently `language`,
-    // which is edited from the models panel) survive a save instead of being
-    // silently reset to the store default.
-    ...savedSoulConfig.value,
-    name: config.name,
-    personality: config.personality,
-    conversationStyle: config.conversationStyle,
-    responseLength: config.responseLength,
-    emotionalTone: config.emotionalTone,
-    systemPrompt: config.systemPrompt,
-    traits: [...traits.value],
-    emotionalTraits: { ...emotionalTraits },
-  };
-}
-
-// Restore saved soul config to kwami (on page reload)
-function restoreSavedSoulToKwami() {
-  if (!kwami.value) return;
-  const saved = savedSoulConfig.value;
-  // The charter is restored on its own: it can be on with a default persona.
-  kwami.value.soul.updateConfig({ charter: { ...saved.charter } } as Record<string, unknown>);
-  // Only restore if it looks like a non-default config
-  if (!saved.personality && saved.name === 'Kwami' && saved.traits.length === 0) return;
-
-  kwami.value.soul.updateConfig({
-    name: saved.name,
-    language: saved.language,
-    personality: saved.personality,
-    systemPrompt: saved.systemPrompt,
-    traits: [...saved.traits],
-    conversationStyle: saved.conversationStyle,
-    responseLength: saved.responseLength,
-    emotionalTone: saved.emotionalTone,
-    emotionalTraits: { ...saved.emotionalTraits },
-  });
-}
-
-// Live sync watchers - sync changes to kwami automatically
-let isSyncing = false; // Prevent infinite loops during sync
-
-watch(
-  () => config.name,
-  (v) => {
-    if (!isSyncing && kwami.value) {
-      kwami.value.soul.setName(v);
-      syncSoulToBackend();
-      saveToStore();
-      const activeId = workspaceStore.activeWorkspaceId;
-      if (activeId && v.trim()) {
-        workspaceStore.updateKwami(activeId, { name: v.trim() }, authStore.userId);
-      }
-    }
-  },
-);
-
-watch(
-  () => config.personality,
-  (v) => {
-    if (!isSyncing && kwami.value) {
-      kwami.value.soul.updateConfig({ personality: v });
-      syncSoulToBackend();
-      saveToStore();
-    }
-  },
-);
-
-watch(
-  () => config.conversationStyle,
-  (v) => {
-    if (!isSyncing && kwami.value) {
-      kwami.value.soul.setConversationStyle(v);
-      syncSoulToBackend();
-      saveToStore();
-    }
-  },
-);
-
-watch(
-  () => config.responseLength,
-  (v) => {
-    if (!isSyncing && kwami.value) {
-      kwami.value.soul.setResponseLength(v);
-      syncSoulToBackend();
-      saveToStore();
-    }
-  },
-);
-
-watch(
-  () => config.emotionalTone,
-  (v) => {
-    if (!isSyncing && kwami.value) {
-      kwami.value.soul.setEmotionalTone(v);
-      syncSoulToBackend();
-      saveToStore();
-    }
-  },
-);
-
-watch(
-  () => config.systemPrompt,
-  (v) => {
-    if (!isSyncing && kwami.value) {
-      kwami.value.soul.updateConfig({ systemPrompt: v });
-      syncSoulToBackend();
-      saveToStore();
-    }
-  },
-);
-
-watch(
-  emotionalTraits,
-  (v) => {
-    if (!isSyncing && kwami.value) {
-      Object.keys(v).forEach((key) => {
-        kwami.value?.soul.setEmotionalTrait(
-          key as keyof typeof emotionalTraits,
-          v[key as keyof typeof v],
-        );
-      });
-      syncSoulToBackend();
-      saveToStore();
-    }
-  },
-  { deep: true },
-);
-
-function updateTraits(newTraits: string[]) {
-  kwami.value?.soul.updateConfig({ traits: newTraits });
-  syncFromKwami();
-  syncSoulToBackend();
-}
-
-function previewPrompt() {
-  if (!kwami.value) return;
-  console.log('📝 Full System Prompt:\n', kwami.value.soul.getSystemPrompt());
-  toast.info(t('soulPanel.promptLogged'));
+function togglePromptPreview() {
+  promptPreview.value = promptPreview.value ? '' : (kwami.value?.soul.getSystemPrompt() ?? '');
 }
 
 function exportSoul() {
-  if (!kwami.value) return;
-  const json = kwami.value.soul.exportAsJSON();
+  const json = JSON.stringify(soul.value, null, 2);
   const blob = new Blob([json], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -420,10 +222,11 @@ function importSoul() {
     const file = input.files?.[0];
     if (!file) return;
     try {
-      kwami.value?.soul.importFromJSON(await file.text());
+      const imported = soulFromFile(JSON.parse(await file.text()), soul.value);
+      if (!imported) throw new Error(t('soulPanel.notASoulFile'));
+      selectedTemplateId.value = null;
+      edit(imported);
       toast.success(t('soulPanel.soulImported'));
-      syncFromKwami();
-      syncSoulToBackend();
     } catch (error) {
       toast.error(
         t('soulPanel.soulImportFailed', {
@@ -436,37 +239,26 @@ function importSoul() {
 }
 
 function resetSoul() {
-  if (!kwami.value) return;
-  if (confirm(t('soulPanel.resetConfirm'))) {
-    selectedTemplateId.value = null;
-    kwami.value.soul.updateConfig({
-      name: 'Kwami',
-      personality: 'A friendly and helpful AI companion',
-      traits: ['friendly', 'helpful', 'curious'],
-      conversationStyle: 'friendly',
-      responseLength: 'medium',
-      emotionalTone: 'warm',
-    });
-    toast.success(t('soulPanel.soulReset'));
-    syncFromKwami();
-    syncSoulToBackend();
-  }
+  if (!confirm(t('soulPanel.resetConfirm'))) return;
+  selectedTemplateId.value = null;
+  const noEmotions = Object.fromEntries(
+    Object.keys(soul.value.emotionalTraits).map((key) => [key, 0]),
+  ) as SoulState['emotionalTraits'];
+  edit({
+    name: 'Kwami',
+    personality: 'A friendly and helpful AI companion',
+    // Without this the agent kept saying it was the last preset's character.
+    systemPrompt: '',
+    traits: ['friendly', 'helpful', 'curious'],
+    conversationStyle: 'friendly',
+    responseLength: 'medium',
+    emotionalTone: 'warm',
+    emotionalTraits: noEmotions,
+    // The rules go; what it knows about the user is theirs, and so is the language.
+    charter: { ...defaultCharter(), userProfile: soul.value.charter.userProfile },
+  });
+  toast.success(t('soulPanel.soulReset'));
 }
-
-// Auto-sync when connection state changes
-watch(isConnected, (connected) => {
-  syncFromKwami();
-  // When becoming connected, also push soul config to the backend agent
-  if (connected) {
-    syncSoulToBackend();
-  }
-});
-
-onMounted(() => {
-  // Restore saved soul to kwami before syncing (handles page reload)
-  restoreSavedSoulToKwami();
-  syncFromKwami();
-});
 </script>
 
 <template>
@@ -474,18 +266,7 @@ onMounted(() => {
     <div class="panel-header">
       <iconify-icon :icon="panelIcons.soul" class="panel-icon"></iconify-icon>
       <h2>{{ t('soulPanel.title') }}</h2>
-      <template v-if="isRightSidebar">
-        <PanelHeaderControls :show-divider="true" />
-        <button class="refresh-btn" @click="syncFromKwami" :title="t('soulPanel.refreshFromKwami')">
-          <iconify-icon icon="ph:arrows-clockwise-duotone"></iconify-icon>
-        </button>
-      </template>
-      <template v-else>
-        <button class="refresh-btn" @click="syncFromKwami" :title="t('soulPanel.refreshFromKwami')">
-          <iconify-icon icon="ph:arrows-clockwise-duotone"></iconify-icon>
-        </button>
-        <PanelHeaderControls :show-divider="true" />
-      </template>
+      <PanelHeaderControls />
     </div>
 
     <div class="panel-body">
@@ -498,6 +279,7 @@ onMounted(() => {
             class="category-chip"
             :class="{ active: selectedCategory === cat.id }"
             :style="{ '--cat-color': cat.color }"
+            :aria-pressed="selectedCategory === cat.id"
             @click="selectCategory(cat.id)"
           >
             <iconify-icon :icon="cat.icon"></iconify-icon>
@@ -505,12 +287,14 @@ onMounted(() => {
           </button>
         </div>
         <div class="template-grid">
-          <div
+          <button
             v-for="template in filteredTemplates"
             :key="template.id"
+            type="button"
             class="template-card"
             :class="{ selected: selectedTemplateId === template.id }"
             :style="{ '--template-color': template.color }"
+            :aria-pressed="selectedTemplateId === template.id"
             @click="applyTemplate(template)"
           >
             <div class="template-icon">
@@ -520,7 +304,7 @@ onMounted(() => {
               <span class="template-name">{{ template.name }}</span>
               <span class="template-desc">{{ template.personality.substring(0, 50) }}...</span>
             </div>
-          </div>
+          </button>
         </div>
       </PanelSection>
 
@@ -531,13 +315,15 @@ onMounted(() => {
       <PanelSection :title="t('soulPanel.identity')">
         <BaseInput
           :label="t('soulPanel.name')"
-          v-model="config.name"
+          :model-value="soul.name"
+          @update:model-value="rename"
           icon="ph:identification-badge-duotone"
           :placeholder="t('soulPanel.namePlaceholder')"
         />
         <!-- TextArea not yet primitive, keep native or make Primitive? Native is fine for now but styled -->
         <div class="form-group" style="margin-top: 8px">
           <label
+            for="soul-personality"
             style="
               font-size: 11px;
               color: var(--text-tertiary);
@@ -554,13 +340,16 @@ onMounted(() => {
             {{ t('soulPanel.personality') }}
           </label>
           <textarea
-            v-model="config.personality"
+            id="soul-personality"
+            :value="soul.personality"
+            @input="edit({ personality: ($event.target as HTMLTextAreaElement).value })"
             rows="2"
             :placeholder="t('soulPanel.personalityPlaceholder')"
           ></textarea>
         </div>
         <div class="form-group" style="margin-top: 8px">
           <label
+            for="soul-system-prompt"
             style="
               font-size: 11px;
               color: var(--text-tertiary);
@@ -577,25 +366,35 @@ onMounted(() => {
             {{ t('soulPanel.systemPrompt') }}
           </label>
           <textarea
-            v-model="config.systemPrompt"
+            id="soul-system-prompt"
+            :value="soul.systemPrompt"
+            @input="edit({ systemPrompt: ($event.target as HTMLTextAreaElement).value })"
             rows="4"
             :placeholder="t('soulPanel.systemPromptPlaceholder')"
           ></textarea>
           <BaseButton
             size="sm"
             icon="ph:eye-duotone"
-            @click="previewPrompt"
+            :aria-expanded="!!promptPreview"
+            :disabled="!kwami"
+            @click="togglePromptPreview"
             style="margin-top: 8px"
-            >{{ t('soulPanel.previewFullPrompt') }}</BaseButton
+            >{{
+              promptPreview ? t('soulPanel.hideFullPrompt') : t('soulPanel.previewFullPrompt')
+            }}</BaseButton
           >
+          <template v-if="promptPreview">
+            <p class="tone-hint prompt-note">{{ t('soulPanel.fullPromptHint') }}</p>
+            <pre class="prompt-preview" tabindex="0">{{ promptPreview }}</pre>
+          </template>
         </div>
       </PanelSection>
 
       <!-- Traits -->
       <PanelSection :title="t('soulPanel.traits')">
         <BaseTagInput
-          :modelValue="traits"
-          @update:modelValue="updateTraits"
+          :modelValue="soul.traits"
+          @update:modelValue="edit({ traits: $event })"
           :placeholder="t('soulPanel.addTrait')"
         />
       </PanelSection>
@@ -604,7 +403,8 @@ onMounted(() => {
       <PanelSection :title="t('soulPanel.conversationStyle')">
         <BaseInput
           :label="t('soulPanel.style')"
-          v-model="config.conversationStyle"
+          :model-value="soul.conversationStyle"
+          @update:model-value="edit({ conversationStyle: $event })"
           icon="ph:chat-teardrop-duotone"
           :placeholder="t('soulPanel.stylePlaceholder')"
         />
@@ -614,44 +414,39 @@ onMounted(() => {
       <PanelSection :title="t('soulPanel.responseSettings')">
         <div class="option-group">
           <span class="option-label">{{ t('soulPanel.responseLength') }}</span>
-          <div class="toggle-group">
+          <div class="toggle-group" role="group" :aria-label="t('soulPanel.responseLength')">
             <button
+              v-for="length in ['short', 'medium', 'long'] as const"
+              :key="length"
               class="toggle-btn"
-              :class="{ active: config.responseLength === 'short' }"
-              @click="config.responseLength = 'short'"
+              :class="{ active: soul.responseLength === length }"
+              :aria-pressed="soul.responseLength === length"
+              :disabled="lengthIsAdaptive"
+              @click="edit({ responseLength: length })"
             >
-              {{ t('soulPanel.short') }}
-            </button>
-            <button
-              class="toggle-btn"
-              :class="{ active: config.responseLength === 'medium' }"
-              @click="config.responseLength = 'medium'"
-            >
-              {{ t('soulPanel.medium') }}
-            </button>
-            <button
-              class="toggle-btn"
-              :class="{ active: config.responseLength === 'long' }"
-              @click="config.responseLength = 'long'"
-            >
-              {{ t('soulPanel.long') }}
+              {{ t(`soulPanel.${length}`) }}
             </button>
           </div>
+          <p v-if="lengthIsAdaptive" class="tone-hint length-note">
+            {{ t('soulPanel.lengthIsAdaptive') }}
+          </p>
         </div>
         <div class="option-group">
           <span class="option-label">{{ t('soulPanel.emotionalTone') }}</span>
           <p class="tone-hint">{{ t('soulPanel.emotionalToneHint') }}</p>
-          <div class="tone-selector">
-            <div
+          <div class="tone-selector" role="group" :aria-label="t('soulPanel.emotionalTone')">
+            <button
               v-for="tone in emotionalToneOptions"
               :key="tone.id"
+              type="button"
               class="tone-option"
-              :class="{ active: config.emotionalTone === tone.id }"
-              @click="config.emotionalTone = tone.id"
+              :class="{ active: soul.emotionalTone === tone.id }"
+              :aria-pressed="soul.emotionalTone === tone.id"
+              @click="edit({ emotionalTone: tone.id })"
             >
               <iconify-icon :icon="tone.icon"></iconify-icon>
               <span>{{ t(`soulPanel.${tone.id}`) }}</span>
-            </div>
+            </button>
           </div>
         </div>
       </PanelSection>
@@ -666,7 +461,10 @@ onMounted(() => {
               :min="-100"
               :max="100"
               :step="1"
-              v-model="emotionalTraits[trait.key]"
+              :model-value="soul.emotionalTraits[trait.key]"
+              @update:model-value="
+                edit({ emotionalTraits: { ...soul.emotionalTraits, [trait.key]: $event } })
+              "
             />
             <div class="trait-range-labels">
               <span class="trait-negative">{{ trait.leftLabel }} (-100)</span>
@@ -703,35 +501,6 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.refresh-btn {
-  margin-left: auto;
-  width: 28px;
-  height: 28px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--surface-2);
-  border: 1px solid var(--glass-border);
-  border-radius: 6px;
-  color: var(--text-tertiary);
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.refresh-btn:hover {
-  background: var(--surface-3);
-  color: var(--text-primary);
-  border-color: var(--accent-primary);
-}
-
-.refresh-btn:active {
-  transform: rotate(180deg);
-}
-
-.refresh-btn iconify-icon {
-  font-size: 16px;
-}
-
 textarea {
   width: 100%;
   padding: 8px 12px;
@@ -778,6 +547,29 @@ textarea {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
 }
 
+.toggle-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.length-note,
+.prompt-note {
+  margin-top: 8px;
+}
+.prompt-preview {
+  margin: 0;
+  padding: 8px 12px;
+  max-height: 260px;
+  overflow: auto;
+  background: var(--surface-1);
+  border: 1px solid var(--glass-border);
+  border-radius: 8px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 .tone-selector {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -789,6 +581,8 @@ textarea {
   align-items: center;
   gap: 6px;
   padding: 10px;
+  color: inherit;
+  font: inherit;
   background: var(--surface-1);
   border: 1px solid var(--glass-border);
   border-radius: 8px;
@@ -906,6 +700,9 @@ textarea {
   align-items: flex-start;
   gap: 10px;
   padding: 10px;
+  width: 100%;
+  font: inherit;
+  text-align: left;
   background: var(--surface-1);
   border: 1px solid var(--glass-border);
   border-radius: 10px;

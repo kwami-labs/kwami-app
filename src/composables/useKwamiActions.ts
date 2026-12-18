@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { useAuthStore } from '@/stores/auth';
 import { useVoiceStore } from '@/stores/voice';
 import { useWorkspaceStore } from '@/stores/workspace';
+import { useKwami } from '@/composables/useKwami';
 import { useKwamiConfigSync } from '@/composables/useKwamiConfigSync';
 import { useToast } from 'vue-toastification';
 
@@ -19,6 +20,7 @@ export function useKwamiActions() {
   const voiceStore = useVoiceStore();
   const workspaceStore = useWorkspaceStore();
   const { getConfig } = useKwamiConfigSync();
+  const { kwami: liveKwami, isConnected } = useKwami();
   const toast = useToast();
 
   const showNewKwamiModal = ref(false);
@@ -29,6 +31,13 @@ export function useKwamiActions() {
   const deleteKwamiName = ref('');
 
   const activeWorkspace = computed(() => workspaceStore.getActiveWorkspace());
+
+  /** The active kwami's name, where it is kept and where the agent takes it from. */
+  function renameSoul(name: string) {
+    voiceStore.soulConfig.name = name;
+    liveKwami.value?.soul.updateConfig({ name });
+    if (isConnected.value) liveKwami.value?.agent.syncConfigToBackend('soul', { name });
+  }
 
   function openAdd() {
     showNewKwamiModal.value = true;
@@ -89,7 +98,7 @@ export function useKwamiActions() {
       initial.config = getConfig();
     }
     const newKwami = await workspaceStore.addKwami(authStore.userId, initial);
-    voiceStore.soulConfig.name = newKwami.name;
+    renameSoul(newKwami.name);
     showNewKwamiModal.value = false;
     toast.success(
       t('kwamiActions.created', {
@@ -108,7 +117,7 @@ export function useKwamiActions() {
     if (!kwami) return;
     await workspaceStore.updateKwami(kwami.id, payload, authStore.userId);
     if (workspaceStore.activeWorkspaceId === kwami.id) {
-      voiceStore.soulConfig.name = payload.name;
+      renameSoul(payload.name);
     }
     showEditKwamiModal.value = false;
     editKwami.value = null;

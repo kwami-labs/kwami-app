@@ -91,7 +91,7 @@ describe('charter defaults', () => {
       opinions: 'always',
       initiative: 'act',
       learn: 'announce',
-      greeting: 'brief_pending',
+      greeting: 'brief',
       adaptiveLength: true,
     });
     expect(c.watch).toEqual(['money', 'privacy', 'impulse']);
@@ -103,7 +103,7 @@ describe('charter defaults', () => {
     expect(n.enabled).toBe(true);
     expect(n.watch).toEqual(['money']);
     expect(n.userProfile).toBe('');
-    expect(n.greeting).toBe('brief_pending');
+    expect(n.greeting).toBe('brief');
   });
 });
 

@@ -1160,7 +1160,6 @@ export const es = {
   },
   soulPanel: {
     title: 'Alma',
-    refreshFromKwami: 'Refrescar desde Kwami',
     presets: 'Presets',
     identity: 'Identidad',
     name: 'Nombre',
@@ -1178,6 +1177,8 @@ export const es = {
     short: 'Corta',
     medium: 'Media',
     long: 'Larga',
+    lengthIsAdaptive:
+      'Lo decide la carta: «La longitud se adapta a la pregunta» está activado. Desactívalo para elegir aquí una longitud.',
     emotionalTone: 'Tono emocional',
     emotionalToneHint:
       'Esto controla el tono de respuesta y la expresión de personalidad de Kwami.',
@@ -1233,12 +1234,14 @@ export const es = {
     systemPrompt: 'Prompt del sistema',
     systemPromptPlaceholder: 'Prompt de sistema personalizado...',
     previewFullPrompt: 'Ver prompt completo',
+    hideFullPrompt: 'Ocultar prompt completo',
+    fullPromptHint: 'En la llamada se le añaden tu carta, las herramientas y lo que recuerda.',
     actions: 'Acciones',
     exportJson: 'Exportar JSON',
     importJson: 'Importar JSON',
     resetDefault: 'Restablecer por defecto',
-    promptLogged: 'Prompt completo en consola',
     soulImported: '¡Alma importada!',
+    notASoulFile: 'el archivo no contiene un alma',
     soulImportFailed: 'Fallo al importar: {message}',
     resetConfirm: '¿Restablecer alma a valores por defecto?',
     soulReset: '¡Alma restablecida!',
