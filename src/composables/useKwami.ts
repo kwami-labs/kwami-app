@@ -226,35 +226,7 @@ export function useKwami() {
     });
 
     // 2. Enhancements + VAD config
-    const eState = voiceStore.enhancementsState;
-    agent.syncConfigToBackend('voice', {
-      enhancements: {
-        turnDetection: {
-          enabled: eState.turnDetection.enabled,
-          mode: eState.turnDetection.mode,
-          model: eState.turnDetection.model,
-          minEndpointingDelay: eState.turnDetection.minEndpointingDelay,
-          maxEndpointingDelay: eState.turnDetection.maxEndpointingDelay,
-          allowInterruptions: eState.interruptions.enabled,
-          minInterruptionDuration: eState.interruptions.minDuration,
-          minInterruptionWords: eState.interruptions.minWords,
-        },
-        vocabulary: eState.vocabulary,
-        noiseCancellation: {
-          enabled: eState.noiseCancellation.enabled,
-          mode: eState.noiseCancellation.mode,
-        },
-        echoCancellation: eState.audioProcessing.echoCancellation,
-        autoGainControl: eState.audioProcessing.autoGainControl,
-        preemptiveGeneration: eState.performance.preemptiveGeneration,
-      },
-      vad: {
-        provider: eState.vad.provider,
-        threshold: eState.vad.threshold,
-        minSpeechDuration: eState.vad.minSpeech,
-        minSilenceDuration: eState.vad.minSilence,
-      },
-    });
+    agent.syncConfigToBackend('voice', voiceStore.listeningConfig);
 
     // 3. LLM live params (temperature, maxTokens)
     agent.syncConfigToBackend('llm', {
@@ -337,6 +309,8 @@ export function useKwami() {
           roomName: session.room_name,
           ...(session.livekit_url ? { url: session.livekit_url } : {}),
           voice: voiceStore.voiceConfig,
+          // The browser's own microphone processing: fixed when the microphone opens.
+          ...voiceStore.enhancementsState.audioProcessing,
         },
       });
 

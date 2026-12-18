@@ -361,35 +361,7 @@ export function useWorkspaceAgentTools() {
   function syncEnhancementsToAgent() {
     if (!kwami.value) return;
     const agent = kwami.value.agent;
-    const eState = voiceStore.enhancementsState;
-    const voiceConfig = {
-      enhancements: {
-        turnDetection: {
-          enabled: eState.turnDetection.enabled,
-          mode: eState.turnDetection.mode,
-          model: eState.turnDetection.model,
-          minEndpointingDelay: eState.turnDetection.minEndpointingDelay,
-          maxEndpointingDelay: eState.turnDetection.maxEndpointingDelay,
-          allowInterruptions: eState.interruptions.enabled,
-          minInterruptionDuration: eState.interruptions.minDuration,
-          minInterruptionWords: eState.interruptions.minWords,
-        },
-        vocabulary: eState.vocabulary,
-        noiseCancellation: {
-          enabled: eState.noiseCancellation.enabled,
-          mode: eState.noiseCancellation.mode,
-        },
-        echoCancellation: eState.audioProcessing.echoCancellation,
-        autoGainControl: eState.audioProcessing.autoGainControl,
-        preemptiveGeneration: eState.performance.preemptiveGeneration,
-      },
-      vad: {
-        provider: eState.vad.provider,
-        threshold: eState.vad.threshold,
-        minSpeechDuration: eState.vad.minSpeech,
-        minSilenceDuration: eState.vad.minSilence,
-      },
-    };
+    const voiceConfig = voiceStore.listeningConfig;
 
     agent.updateConfig({
       livekit: {
@@ -1359,12 +1331,6 @@ export function useWorkspaceAgentTools() {
         }
         eState.turnDetection.mode = value;
         break;
-      case 'turndetectionmodel':
-        if (value !== 'english' && value !== 'multilingual') {
-          return { success: false, message: t('workspaceAgentTools.turnDetectionModelInvalid') };
-        }
-        eState.turnDetection.model = value;
-        break;
       case 'minendpointingdelay':
         if (typeof value !== 'number')
           return { success: false, message: t('workspaceAgentTools.minEndpointingNum') };
@@ -1652,7 +1618,6 @@ export function useWorkspaceAgentTools() {
       enhancementControls: [
         'turnDetectionEnabled',
         'turnDetectionMode',
-        'turnDetectionModel',
         'minEndpointingDelay',
         'maxEndpointingDelay',
         'interruptionsEnabled',

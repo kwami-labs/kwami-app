@@ -152,7 +152,7 @@ export const brainEn = {
     briefPlaceholder: 'How it should work, what to always keep in mind…',
     vocabulary: 'Words it should understand',
     vocabularyHint:
-      'Names it mishears, separated by commas. Your assistant and its models are already known. Applies from the next call. Deepgram Nova-3 only.',
+      'Names it mishears, separated by commas. Your assistant and its models are already known. Deepgram Nova-3 only.',
     vocabularyPlaceholder: 'Nexow, Alex, Madrid',
     connectionsTitle: 'Connected accounts',
     voiceKeysTitle: 'Voice accounts',
@@ -556,7 +556,7 @@ export const brainEs: typeof brainEn = {
     briefPlaceholder: 'Cómo debe trabajar, qué debe tener siempre presente…',
     vocabulary: 'Palabras que debe entender',
     vocabularyHint:
-      'Nombres que oye mal, separados por comas. Tu asistente y sus modelos ya los conoce. Se aplica desde la siguiente llamada. Solo con Deepgram Nova-3.',
+      'Nombres que oye mal, separados por comas. Tu asistente y sus modelos ya los conoce. Solo con Deepgram Nova-3.',
     vocabularyPlaceholder: 'Nexow, Alex, Madrid',
     connectionsTitle: 'Cuentas conectadas',
     voiceKeysTitle: 'Cuentas de voz',

@@ -11,6 +11,7 @@ import type {
   TTSProvider,
   RealtimeProvider,
   RealtimeModality,
+  VoiceEnhancementsConfig,
   VoicePipelineConfig,
 } from 'kwami';
 import { i18n } from '@/i18n';
@@ -377,6 +378,43 @@ export const useVoiceStore = defineStore('voice', () => {
     return true;
   }
 
+  /**
+   * How it listens, as the agent reads it: turns, interruptions, noise, speech
+   * detection and the thinking sound. The one place it is built -- for the first
+   * message of a call, the Enhancements panel and the voice tools.
+   */
+  const listeningConfig = computed(() => {
+    const e = enhancementsState.value;
+    // vocabulary and thinkingSound are read by the agent but not yet typed in the SDK.
+    const enhancements: VoiceEnhancementsConfig & {
+      vocabulary: string[];
+      thinkingSound: boolean;
+    } = {
+      turnDetection: {
+        enabled: e.turnDetection.enabled,
+        mode: e.turnDetection.mode,
+        minEndpointingDelay: e.turnDetection.minEndpointingDelay,
+        maxEndpointingDelay: e.turnDetection.maxEndpointingDelay,
+        allowInterruptions: e.interruptions.enabled,
+        minInterruptionDuration: e.interruptions.minDuration,
+        minInterruptionWords: e.interruptions.minWords,
+      },
+      noiseCancellation: { ...e.noiseCancellation },
+      ...e.audioProcessing,
+      ...e.performance,
+      vocabulary: [...e.vocabulary],
+    };
+    return {
+      enhancements,
+      vad: {
+        provider: e.vad.provider,
+        threshold: e.vad.threshold,
+        minSpeechDuration: e.vad.minSpeech,
+        minSilenceDuration: e.vad.minSilence,
+      },
+    };
+  });
+
   // Get full voice config for sending to agent
   const voiceConfig = computed((): VoicePipelineConfig => ({
     type: pipelineMode.value,
@@ -386,6 +424,8 @@ export const useVoiceStore = defineStore('voice', () => {
     tts: tts.value as VoicePipelineConfig['tts'],
     // 'google' passes through the SDK untouched to the agent, which expects it.
     realtime: realtime.value as VoicePipelineConfig['realtime'],
+    // With the first message, so the first turn is already listened to this way.
+    ...listeningConfig.value,
   }));
 
   // ============================================================================
@@ -600,6 +640,7 @@ export const useVoiceStore = defineStore('voice', () => {
     applyPreset,
     setActivePreset,
     setPipelineMode,
+    listeningConfig,
     voiceConfig,
     loadSettings,
     saveSettings,
