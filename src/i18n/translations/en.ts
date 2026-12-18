@@ -875,6 +875,13 @@ export const en = {
     delete: 'Delete',
     deleteConfirm: 'Delete {name}? This cannot be undone.',
   },
+  voiceStatus: {
+    hear: 'The voice recognition',
+    think: 'The model',
+    speak: 'The voice',
+    backup: '{stage} you chose is not answering, so {model} stands in for it.',
+    outOfCredit: '{stage} you chose has run out of credit, so {model} stands in for it.',
+  },
   controlBar: {
     connecting: 'Connecting...',
     endConversation: 'End conversation',

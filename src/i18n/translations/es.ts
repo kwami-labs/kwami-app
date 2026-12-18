@@ -886,6 +886,13 @@ export const es = {
     delete: 'Eliminar',
     deleteConfirm: '¿Eliminar {name}? Esto no se puede deshacer.',
   },
+  voiceStatus: {
+    hear: 'El reconocimiento de voz',
+    think: 'El modelo',
+    speak: 'La voz',
+    backup: '{stage} que elegiste no responde: {model} ocupa su lugar.',
+    outOfCredit: '{stage} que elegiste se ha quedado sin saldo: {model} ocupa su lugar.',
+  },
   controlBar: {
     connecting: 'Conectando...',
     endConversation: 'Finalizar conversación',

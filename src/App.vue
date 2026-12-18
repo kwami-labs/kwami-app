@@ -31,7 +31,8 @@ import { useUserToolRegistration } from '@/composables/useUserToolRegistration';
 import { useMcpServers } from '@/composables/useMcpServers';
 import { useUiScale } from '@/composables/useUiScale';
 import { useToolInventorySync } from '@/composables/useToolInventorySync';
-import { useAvatarStore } from '@/stores/avatar';
+import { useVoiceStatusSync } from '@/composables/useVoiceStatus';
+import { useAvatarStore, type RendererType } from '@/stores/avatar';
 import { useBlobXyzSync } from '@/composables/avatar/sync/useBlobXyzSync';
 import { useBlackHoleSync } from '@/composables/avatar/sync/useBlackHoleSync';
 import { useParticlesFaceSync } from '@/composables/avatar/sync/useParticlesFaceSync';
@@ -197,6 +198,7 @@ useMcpServers().startSync();
 useUiScale().start();
 // What the agent reports it offers the model, for the Tools panel's budget.
 useToolInventorySync();
+useVoiceStatusSync();
 useUiLayoutSync();
 useBrowserFrames();
 // Jarvis's own screen: tasks, reports, videos and pages it opens as it works.
