@@ -64,6 +64,7 @@ export const es = {
     updated: 'Contacto actualizado',
     deleted: 'Contacto eliminado',
     namePhoneRequired: 'Nombre y número son obligatorios',
+    duplicate: 'Ya tienes un contacto con ese número',
   },
   calendar: {
     subtitle: 'Vista moderna de planificación',
@@ -83,6 +84,7 @@ export const es = {
     agendaTitle: 'Agenda',
     nextTwoWeeks: 'Próximos 14 días',
     noUpcomingEvents: 'No hay eventos próximos',
+    retry: 'Reintentar',
     eventTypes: {
       meeting: 'Reunión',
       task: 'Tarea',

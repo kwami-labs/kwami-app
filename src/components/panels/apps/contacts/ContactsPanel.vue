@@ -7,6 +7,7 @@ import BaseButton from '@/components/ui/BaseButton.vue';
 import { panelIcons } from '@/constants/panel-icons';
 import { useWorkspaceStore } from '@/stores/workspace';
 import { useContactsStore } from '@/stores/contacts';
+import { ApiError } from '@/lib/apiClient';
 
 const { t } = useI18n();
 const workspaceStore = useWorkspaceStore();
@@ -74,12 +75,14 @@ async function saveContact() {
   errorMessage.value = '';
   statusMessage.value = '';
   try {
+    // Emptied fields go as '': the API keeps whatever is left out, and the WhatsApp
+    // address, which has no field here, must be kept.
     const payload = {
       displayName: form.displayName.trim(),
       phoneNumber: form.phoneNumber.trim(),
-      email: form.email.trim() || undefined,
-      instagram: form.instagram.trim() || undefined,
-      tiktok: form.tiktok.trim() || undefined,
+      email: form.email.trim(),
+      instagram: form.instagram.trim(),
+      tiktok: form.tiktok.trim(),
     };
     if (selectedId.value) {
       await contactsStore.updateContact(selectedId.value, payload);
@@ -90,7 +93,8 @@ async function saveContact() {
     }
     resetForm();
   } catch (err) {
-    errorMessage.value = err instanceof Error ? err.message : String(err);
+    if (ApiError.is(err) && err.status === 409) errorMessage.value = t('contacts.duplicate');
+    else errorMessage.value = err instanceof Error ? err.message : String(err);
   }
 }
 
