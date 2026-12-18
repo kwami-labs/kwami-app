@@ -529,6 +529,7 @@ export const en = {
     entityName: 'Entity name...',
     summaryPlaceholder: 'Summary...',
     addLabel: '+ Add label',
+    removeLabel: 'Remove label {label}',
     loadingEntities: 'Loading entities... {loaded} / {total}',
     conversationHistory: 'Conversation History',
     noConversationHistory: 'No conversation history',
