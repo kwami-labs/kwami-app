@@ -5,7 +5,7 @@ import { storeToRefs } from 'pinia';
 import { useVoiceStore } from '@/stores/voice';
 import { useKwami } from '@/composables/useKwami';
 import BaseButton from '@/components/ui/BaseButton.vue';
-import { engineSwitchFields, sendRawConfigUpdate } from '@/lib/agentConfigUpdate';
+import { pushPipeline } from '@/lib/agentConfigUpdate';
 import { voiceProviderHasKey } from '@/lib/brain';
 import {
   CLAUDE_VOICE_LLM,
@@ -199,45 +199,7 @@ onBeforeUnmount(stop);
 
 // -- reaching the agent ----------------------------------------------------------
 
-/** Everything either engine needs, so a switch never lands on a stale engine. */
-function engineFields() {
-  return engineSwitchFields({
-    stt: voiceStore.stt,
-    llm: voiceStore.llm,
-    tts: tts.value,
-    realtime: realtime.value,
-  });
-}
-
-function pushToAgent(switchedEngine: boolean) {
-  const instance = kwami.value;
-  if (!instance) return;
-  // The SDK's copy is what the next connect sends.
-  instance.agent.updateConfig({
-    livekit: { ...instance.agent.getConfig().livekit, voice: voiceStore.voiceConfig },
-  });
-  if (!isConnected.value) return;
-  if (switchedEngine) {
-    sendRawConfigUpdate(instance, 'pipeline', {
-      pipelineType: pipelineMode.value,
-      ...engineFields(),
-    });
-  } else if (realtimeEngine.value) {
-    instance.agent.syncConfigToBackend('voice', {
-      realtimeProvider: realtime.value.provider,
-      realtimeModel: realtime.value.model,
-      realtimeVoice: realtime.value.voice,
-      realtimeStyle: realtime.value.style ?? '',
-    });
-  } else {
-    instance.agent.syncConfigToBackend('voice', {
-      tts_provider: tts.value.provider,
-      tts_model: tts.value.model,
-      tts_voice: tts.value.voice,
-      tts_style: tts.value.style ?? '',
-    });
-  }
-}
+const pushToAgent = () => pushPipeline(kwami.value, isConnected.value, voiceStore);
 
 const usesGeminiVoice = (e: VoiceEngine) => e === 'gemini-tts' || e === 'gemini-live';
 
@@ -312,7 +274,7 @@ function apply(persona: VoicePersona, voice?: string) {
   } else {
     setVoices(geminiVoiceOf(persona), chosen, persona.style, on);
   }
-  pushToAgent(on !== from);
+  pushToAgent();
 }
 
 function setEngine(next: VoiceEngine) {
@@ -336,7 +298,7 @@ function setEngine(next: VoiceEngine) {
     if (voiceStore.brain.relay === 'everything') voiceStore.updateLLM({ ...CLAUDE_VOICE_LLM });
     voiceStore.setPipelineMode('stt-llm-tts');
   }
-  pushToAgent(true);
+  pushToAgent();
 }
 
 // -- free-form direction ------------------------------------------------------------
@@ -360,7 +322,7 @@ function onStyleInput(value: string) {
     const style = value.slice(0, 1200);
     voiceStore.updateRealtime({ style });
     voiceStore.updateTTS({ style });
-    pushToAgent(false);
+    pushToAgent();
   }, 1200);
 }
 function clearStyle() {
