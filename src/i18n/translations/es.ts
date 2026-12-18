@@ -762,7 +762,6 @@ export const es = {
     turns: 'Turnos',
     interruptions: 'Interrupciones',
     agentTime: 'Tiempo de agente',
-    userTime: 'Tiempo de usuario',
     latencyHistory: 'Historial de latencia',
     noDataYet: 'Aún no hay datos',
     actions: 'Acciones',

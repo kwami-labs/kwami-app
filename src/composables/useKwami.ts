@@ -99,7 +99,14 @@ export function useKwami() {
           // 402 arrives as a typed ApiError instead of being flattened into
           // `Failed to fetch token: ${statusText}` (see fetchLiveKitToken).
           userId: memoryUserId.value, // Per-kwami memory id so each kwami has its own memory
-          voice: voiceStore.voiceConfig,
+          // Off by default in the SDK, which then drops the latencies the agent sends.
+          // Later configs are merged over this one, so once is enough.
+          voice: { ...voiceStore.voiceConfig, collectMetrics: true },
+          events: {
+            onMetrics: (metrics) =>
+              window.dispatchEvent(new CustomEvent('kwami:metrics', { detail: metrics })),
+            onInterruption: () => window.dispatchEvent(new CustomEvent('kwami:interrupted')),
+          },
           ...(options?.onSearchResults && { onSearchResults: options.onSearchResults }),
         },
       },

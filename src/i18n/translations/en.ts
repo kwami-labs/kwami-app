@@ -753,7 +753,6 @@ export const en = {
     turns: 'Turns',
     interruptions: 'Interruptions',
     agentTime: 'Agent Time',
-    userTime: 'User Time',
     latencyHistory: 'Latency History',
     noDataYet: 'No data yet',
     actions: 'Actions',
