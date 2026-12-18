@@ -13,7 +13,11 @@ import BaseSlider from '@/components/ui/BaseSlider.vue';
 import ModelVoicePicker from '../models/ModelVoicePicker.vue';
 import VoicePersonas from './VoicePersonas.vue';
 import VoiceThinking from './VoiceThinking.vue';
+import VoiceTuning from './VoiceTuning.vue';
 import { voiceLock } from '@/lib/voicePersonas';
+import { speedRange } from '@/lib/voiceCatalog';
+import { useLanguagesApi } from '@/composables/useLanguagesApi';
+import { LOCALE_ENDONYMS } from '@/i18n';
 
 const voiceStore = useVoiceStore();
 const { t, locale } = useI18n();
@@ -131,22 +135,20 @@ watch(
       <ModelVoicePicker :kind="pipelineMode === 'realtime' ? 'realtime' : 'tts'" />
     </PanelSection>
 
-    <!-- TTS Speed Control (only for standard pipeline) -->
-    <PanelSection
-      v-if="pipelineMode !== 'realtime' && tts.provider !== 'gemini'"
-      :title="t('voice.voiceSettings')"
-      icon="ph:sliders-duotone"
-    >
+    <!-- Only for a voice that takes a speed -->
+    <PanelSection v-if="speeds" :title="t('voice.voiceSettings')" icon="ph:sliders-duotone">
       <div class="settings-form">
         <BaseSlider
           :label="t('voice.speed')"
-          :min="0.5"
-          :max="2"
+          :min="speeds[0]"
+          :max="speeds[1]"
           :step="0.1"
-          v-model="tts.speed"
-          :showValue="true"
+          v-model="speed"
         />
-        <p class="setting-hint">{{ t('voice.speedHint') }}</p>
+        <p class="setting-hint">
+          {{ t('voice.speedHint', { min: speeds[0], max: speeds[1] }) }}
+        </p>
+        <VoiceTuning />
       </div>
     </PanelSection>
   </BasePanel>

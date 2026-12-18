@@ -34,7 +34,7 @@ export function sendRawConfigUpdate(
 interface EngineState {
   stt: { provider: string; model: string; language?: string };
   llm: { provider: string; model: string };
-  tts: { provider: string; model: string; voice: string; style?: string };
+  tts: { provider: string; model: string; voice: string; style?: string; tuning?: object };
   realtime: { provider: string; model: string; voice: string; style?: string };
 }
 
@@ -58,5 +58,6 @@ export function engineSwitchFields(state: EngineState): Record<string, unknown> 
     tts_model: state.tts.model,
     tts_voice: state.tts.voice,
     tts_style: state.tts.style ?? '',
+    tts_tuning: state.tts.tuning ?? {},
   };
 }

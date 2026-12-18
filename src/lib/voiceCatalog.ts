@@ -35,6 +35,29 @@ const PLUGIN_PROVIDER_ALIASES: Partial<Record<VoiceStage, Record<string, string>
   llm: { mistralai: 'mistral' },
 };
 
+/**
+ * The slowest and fastest each TTS speaks, as the agent clamps it (kwami-lk-agent,
+ * factories/tts.py, SPEED_RANGES), inside what still sounds like speech.
+ */
+const SPEED_RANGES: Record<string, readonly [number, number]> = {
+  cartesia: [0.6, 2],
+  elevenlabs: [0.8, 1.2],
+  deepgram: [0.7, 1.5],
+  google: [0.5, 2],
+};
+
+/** The speeds this voice can speak at, or null when it has none to set. */
+export function speedRange(tts: {
+  provider: string;
+  model: string;
+  voice: string;
+}): readonly [number, number] | null {
+  const provider = tts.provider.toLowerCase();
+  // Deepgram refuses the request when the voice is any other one.
+  if (provider === 'deepgram' && !/^aura-2-[a-z]+-(en|es)$/.test(tts.voice)) return null;
+  return SPEED_RANGES[provider] ?? null;
+}
+
 interface CatalogEntry {
   model_id: string;
   provider: string;

@@ -77,6 +77,8 @@ export interface TTSConfig extends Omit<LibTTSConfig, 'provider'> {
   speed: number;
   /** Spoken direction for TTS engines that take one (Gemini TTS). */
   style?: string;
+  /** The provider's fine settings for the voice. */
+  tuning?: VoiceTuning;
 }
 
 export interface RealtimeConfig extends Omit<LibRealtimeConfig, 'provider' | 'modalities'> {
