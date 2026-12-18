@@ -181,6 +181,22 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     };
   }
 
+  /** A look for a new kwami. Rolled on the live stores, which then get the current one back. */
+  async function rollAvatar() {
+    // Loaded here: it brings every renderer's presets, and this store is everywhere.
+    const [{ randomizeAvatarPanel }, { useAvatarStore }] = await Promise.all([
+      import('@/composables/avatar/randomizeAvatarPanel'),
+      import('@/stores/avatar'),
+    ]);
+    const avatarStore = useAvatarStore();
+    const current = cloneConfig({ avatar: avatarStore.getSnapshot() }).avatar;
+    randomizeAvatarPanel();
+    const rolled = cloneConfig({ avatar: avatarStore.getSnapshot() }).avatar;
+    avatarStore.applySnapshot(current);
+    avatarStore.saveSettings();
+    return rolled;
+  }
+
   async function addKwami(
     userId: string | null,
     initial?: {
@@ -201,7 +217,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
       name = (initial?.name?.trim() || generated.name).slice(0, 64);
       emoji = '';
       colors = generated.colors;
-      config = undefined;
+      config = { avatar: await rollAvatar() };
     } else {
       const active = workspaces.value.find((w) => w.id === activeWorkspaceId.value);
       name = (initial?.name?.trim() || active?.name || 'Kwami').slice(0, 64);
