@@ -104,9 +104,9 @@ test.describe('login soundtrack', () => {
 
     // The randomize rate sits beside the transport and cycles on click.
     const rate = page.locator('.soundtrack-pill .pill-btn--rate');
-    await expect(rate).toHaveText('1s');
+    await expect(rate).toHaveText('30s');
     await rate.click();
-    await expect(rate).toHaveText('2s');
+    await expect(rate).toHaveText('60s');
 
     /**
      * Regression: `proxyClickToCanvas` forwarded a bubbling click onto the

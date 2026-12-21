@@ -16,7 +16,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
-import { RANDOMIZE_INTERVALS_MS, useWelcomeRandomizer } from '@/composables/useWelcomeRandomizer';
+import { DEFAULT_INTERVAL_MS, useWelcomeRandomizer } from '@/composables/useWelcomeRandomizer';
 
 /**
  * One instance, not a fresh object per call: `WelcomeBlob` re-applies its
@@ -122,7 +122,8 @@ beforeEach(() => {
   position.reset.mockClear();
   position.refresh.mockClear();
   analyser.smoothingTimeConstant = 0.35;
-  useWelcomeRandomizer().intervalMs.value = RANDOMIZE_INTERVALS_MS[0];
+  // Faster than the pill offers: every simulated second is sixty frames of work.
+  useWelcomeRandomizer().intervalMs.value = 1_000;
 });
 
 afterEach(async () => {
@@ -132,11 +133,11 @@ afterEach(async () => {
   // The rate is a real app singleton: hand it back on the default rather than
   // leaving it wherever the last test put it. Harmless under per-file module
   // isolation, a landmine the day anyone takes vitest's `isolate: false` hint.
-  useWelcomeRandomizer().intervalMs.value = RANDOMIZE_INTERVALS_MS[0];
+  useWelcomeRandomizer().intervalMs.value = DEFAULT_INTERVAL_MS;
 });
 
 describe('the welcome blob timer', () => {
-  it('randomizes once a second by default', async () => {
+  it('randomizes at the rate the pill sets', async () => {
     await mountBlob();
     // One on arrival, so the screen never opens on the same avatar twice.
     const onArrival = avatar.switchRenderer.mock.calls.length;
@@ -149,10 +150,10 @@ describe('the welcome blob timer', () => {
 
   it('re-arms at the new rate rather than finishing the old interval', async () => {
     await mountBlob();
-    const { cycleInterval } = useWelcomeRandomizer();
+    const { intervalMs } = useWelcomeRandomizer();
 
     await vi.advanceTimersByTimeAsync(900);
-    cycleInterval(); // 1s -> 2s, 100ms before the pending tick would have fired
+    intervalMs.value = 2_000; // 100ms before the pending tick would have fired
     await vi.advanceTimersByTimeAsync(0);
     const baseline = avatar.switchRenderer.mock.calls.length;
 
@@ -165,17 +166,21 @@ describe('the welcome blob timer', () => {
     expect(avatar.switchRenderer.mock.calls.length).toBe(baseline + 1);
   });
 
-  it('re-skins the blob on every tick, matching the rate on the button', async () => {
+  it('keeps the avatar it arrived with, because those changes can only be cuts', async () => {
     // Stay on blob-xyz: the eye path never calls setSkin, and a 1-in-20 roll
     // onto it would make this file fail for a reason it is not measuring.
     const random = vi.spyOn(Math, 'random').mockReturnValue(0);
     try {
       await mountBlob();
-      avatar.setSkin.mockClear();
+      expect(avatar.setSkin).toHaveBeenCalledTimes(1);
 
+      // High enough to roll the eye and the wireframe, were anything rolling.
+      random.mockReturnValue(0.99);
       await vi.advanceTimersByTimeAsync(3_000);
 
-      expect(avatar.setSkin.mock.calls.length).toBe(3);
+      expect(avatar.setSkin).toHaveBeenCalledTimes(1);
+      expect(avatar.setWireframe).toHaveBeenCalledTimes(1);
+      expect(avatar.switchRenderer).not.toHaveBeenCalledWith('eye-iris');
     } finally {
       random.mockRestore();
     }
@@ -194,14 +199,10 @@ describe('the welcome blob timer', () => {
   });
 
   it('turns on wireframe when the 1-in-8 roll lands', async () => {
-    // Stay on blob-xyz (low rolls) until the last call, which is high enough
-    // for `pickWelcomeWireframe` and still below the eye-iris threshold.
-    const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+    // High enough for `pickWelcomeWireframe`, still below the eye-iris threshold.
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.9);
     try {
       await mountBlob();
-      avatar.setWireframe.mockClear();
-      random.mockReturnValue(0.9);
-      await vi.advanceTimersByTimeAsync(1_000);
       expect(avatar.setWireframe).toHaveBeenCalledWith(true);
     } finally {
       random.mockRestore();
@@ -237,7 +238,7 @@ describe('the welcome blob timer', () => {
 
     // A later rate change must not re-arm a timer for a screen that is gone.
     useWelcomeRandomizer().cycleInterval();
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(120_000);
 
     expect(avatar.switchRenderer.mock.calls.length).toBe(afterUnmount);
   });
