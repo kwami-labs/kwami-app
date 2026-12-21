@@ -7,9 +7,8 @@
  * strands the screen for the session; and a full-bleed moving backdrop is the
  * clearest case there is for honouring `prefers-reduced-motion`.
  *
- * A fourth is the crate. A youtube record paints its own watch video. Mixkit
- * cuts have no watch URL, so play on a gradient still rolls a stock clip
- * for those. Once a record is on the deck, play/pause is one transport.
+ * A fourth is the crate. Play on a gradient rolls a stock clip, whatever the
+ * record. Once one is on the deck, play/pause is one transport.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
@@ -19,18 +18,6 @@ import { useWelcomeBackground } from '../../src/composables/useWelcomeBackground
 import { useWelcomeSoundtrack } from '@/composables/useSoundtrack';
 import { sceneVideoPresets } from '../../src/presets/scene/video-presets';
 import type { Track } from '../../src/lib/soundtrack';
-
-const ytPlayer = vi.hoisted(() => ({
-  playVideo: vi.fn(),
-  pauseVideo: vi.fn(),
-  mute: vi.fn(),
-  destroy: vi.fn(),
-}));
-
-vi.mock('@/utils/youtubeIframe', () => ({
-  createYoutubePlayer: vi.fn(async () => ytPlayer),
-  loadYoutubeIframeApi: vi.fn(),
-}));
 
 vi.mock('@/composables/useSoundtrack', async (importOriginal) => {
   const { ref, shallowRef } = await import('vue');
@@ -52,7 +39,7 @@ vi.mock('@/composables/useSoundtrack', async (importOriginal) => {
   };
 });
 
-const ON_DECK = { title: 'Posterity' } as Track;
+const ON_DECK = { title: 'Vastness' } as Track;
 const ON_YOUTUBE = {
   title: 'Road To Zion',
   youtube: 'https://www.youtube.com/watch?v=Jq2IfkMr_x0',
@@ -93,9 +80,6 @@ beforeEach(() => {
   useWelcomeBackground().setVideo(null);
   crate().isPlaying.value = false;
   crate().currentTrack.value = null;
-  ytPlayer.playVideo.mockClear();
-  ytPlayer.pauseVideo.mockClear();
-  ytPlayer.destroy.mockClear();
 });
 
 afterEach(() => {
@@ -254,28 +238,14 @@ describe('WelcomeVideoBackground', () => {
     expect(wrapper.find('video').exists()).toBe(true);
   });
 
-  it('paints the track\'s youtube video instead of rolling a stock clip', async () => {
+  it("never paints a record's own youtube video, only a stock clip", async () => {
     crate().currentTrack.value = ON_YOUTUBE;
     crate().isPlaying.value = true;
     const wrapper = mount(WelcomeVideoBackground);
     await nextTick();
 
-    expect(wrapper.find('.video-bg--youtube').exists()).toBe(true);
-    expect(wrapper.find('video').exists()).toBe(false);
-    expect(useWelcomeBackground().video.value).toBeNull();
-  });
-
-  it('holds a youtube thumbnail when the viewer asked for less motion', async () => {
-    prefersReducedMotion(true);
-    crate().currentTrack.value = ON_YOUTUBE;
-    crate().isPlaying.value = true;
-    const wrapper = mount(WelcomeVideoBackground);
-    await nextTick();
-
-    expect(wrapper.find('.video-bg--youtube').exists()).toBe(false);
-    expect(wrapper.find('.video-bg--thumb img').attributes('src')).toBe(
-      'https://i.ytimg.com/vi/Jq2IfkMr_x0/hqdefault.jpg',
-    );
+    expect(wrapper.html()).not.toMatch(/iframe|youtube|ytimg/);
+    expect(wrapper.find('video').attributes('src')).toBe(useWelcomeBackground().video.value?.url);
   });
 });
 

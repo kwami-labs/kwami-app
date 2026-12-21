@@ -164,7 +164,7 @@ describe('the play button', () => {
     expect(bg.videoId.value).toBe(bg.presets[0]!.id);
   });
 
-  it('does not roll a stock clip when the record has a youtube video', async () => {
+  it('rolls a stock clip for a record that has a youtube video too', async () => {
     useWelcomeSoundtrack().currentTrack.value = {
       title: 'Road To Zion',
       youtube: 'https://www.youtube.com/watch?v=Jq2IfkMr_x0',
@@ -173,6 +173,6 @@ describe('the play button', () => {
 
     await wrapper.get('.pill-btn--main').trigger('click');
 
-    expect(useWelcomeBackground().video.value).toBeNull();
+    expect(useWelcomeBackground().video.value).not.toBeNull();
   });
 });

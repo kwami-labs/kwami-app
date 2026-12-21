@@ -9,7 +9,6 @@ import {
   pickFirstTrack,
   pickTrack,
   playedBefore,
-  youtubeVideoId,
 } from '../../src/lib/soundtrack';
 
 beforeEach(() => {
@@ -45,16 +44,9 @@ describe('the crate', () => {
     }
   });
 
-  it('hands the backdrop player a watch id, and nothing else', () => {
-    expect(youtubeVideoId('https://www.youtube.com/watch?v=Jq2IfkMr_x0')).toBe('Jq2IfkMr_x0');
-    expect(youtubeVideoId('https://youtube.com/watch?v=ZE5zXLOyEOQ')).toBe('ZE5zXLOyEOQ');
-    expect(youtubeVideoId('https://example.com/watch?v=Jq2IfkMr_x0')).toBeNull();
-    expect(youtubeVideoId('https://www.youtube.com/watch?v=nope')).toBeNull();
-    expect(youtubeVideoId(undefined)).toBeNull();
-  });
-
-  it('holds the intro record', () => {
+  it('holds the intro record, one of the licensed stock cuts', () => {
     expect(introTrack().id).toBe(INTRO_TRACK_ID);
+    expect(introTrack().source).toMatch(/^https:\/\/assets\.mixkit\.co\//);
   });
 
   it('refuses a crate with no intro record', () => {
