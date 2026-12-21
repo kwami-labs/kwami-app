@@ -48,7 +48,7 @@ A push to `dev` runs the **fast lane** — `lint` and `unit` — and skips `e2e`
 | push `dev` | yes | **no** | deploy `kwami-app-dev` → `dev.kwami.io` |
 | push `main` | yes | yes | **release**, deploy `kwami-app` → `kwami.io` |
 
-`cd.yml` is called by `ci.yml` once every gate on that commit has gone green. Create GitHub Environments `production` and `dev` with their own `CLOUDFLARE_*` and `VITE_*` values. `VITE_API_URL` is fixed in `cd.yml`, not a variable.
+`cd.yml` is called by `ci.yml` once every gate on that commit has gone green. Create GitHub Environments `production` and `dev` with their own `CLOUDFLARE_*` and `VITE_*` values, plus `RELEASE_DEPLOY_KEY` (the private half of a write deploy key) in `production`. `VITE_API_URL` is fixed in `cd.yml`, not a variable.
 
 ## Commits and pull request titles
 
