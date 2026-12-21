@@ -1,7 +1,7 @@
 /**
  * The login screen's record crate, ported from the nexow scroll tour.
  *
- * The first time a visitor presses play, Posterity always comes up; after that,
+ * The first time a visitor presses play, a quiet record always comes up; after that,
  * every press pulls one track at random — never the one just played — so the
  * login screen has a different soundtrack each time.
  *
@@ -9,10 +9,9 @@
  * (Stock Music Free License — commercial use, no attribution:
  * https://mixkit.co/license/#musicFree), which carry a `source` URL, and guest
  * cuts, which carry a `youtube` watch URL. All of them are re-encoded and
- * loudness-matched to −18 LUFS. Audio never streams from YouTube — the file
- * still goes through `KwamiAudio`'s analyser — but the watch URL is also the
- * login backdrop: the video is embedded muted so the picture matches the
- * record.
+ * loudness-matched to −18 LUFS. Audio never streams from YouTube: the file
+ * goes through `KwamiAudio`'s analyser, and the watch URL is only the credit
+ * link on the pill.
  *
  * Same-origin is load-bearing, not incidental: `KwamiAudio` runs the element
  * through a Web Audio `AnalyserNode`, and that is what makes the kwami move to
@@ -45,7 +44,7 @@ export interface Track {
 export const TRACK_DIR = '/audio/tour';
 
 /** The record every visitor hears the first time they press play. */
-export const INTRO_TRACK_ID = 'posterity';
+export const INTRO_TRACK_ID = 'vastness';
 
 /** Set when the visitor has pressed play once. Namespaced like `kwami.locale`. */
 export const FIRST_PLAY_KEY = 'kwami.soundtrack.firstPlay';
@@ -53,27 +52,6 @@ export const FIRST_PLAY_KEY = 'kwami.soundtrack.firstPlay';
 const file = (id: string) => `${TRACK_DIR}/${id}.mp3`;
 const mixkit = (n: number) => `https://assets.mixkit.co/music/${n}/${n}.mp3`;
 const youtube = (id: string) => `https://www.youtube.com/watch?v=${id}`;
-
-const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
-
-/**
- * The watch id inside a crate `youtube` URL, or `null` if it is missing or
- * not one of ours. The backdrop player only ever loads an id this function
- * accepted, so a stray string on a track cannot point the iframe elsewhere.
- */
-export function youtubeVideoId(url: string | undefined | null): string | null {
-  if (!url) return null;
-  try {
-    const parsed = new URL(url);
-    if (parsed.hostname !== 'www.youtube.com' && parsed.hostname !== 'youtube.com') {
-      return null;
-    }
-    const id = parsed.searchParams.get('v');
-    return id && YOUTUBE_ID.test(id) ? id : null;
-  } catch {
-    return null;
-  }
-}
 
 export const TRACKS: readonly Track[] = [
   {
@@ -473,15 +451,6 @@ export const TRACKS: readonly Track[] = [
     youtube: youtube('z6VBXUS5H8M'),
   },
   {
-    id: 'posterity',
-    title: 'Posterity',
-    artist: 'Ludwig Göransson',
-    style: 'orchestral score',
-    seconds: 762,
-    src: file('posterity'),
-    youtube: youtube('ZE5zXLOyEOQ'),
-  },
-  {
     id: 'rockstar',
     title: 'rockstar',
     artist: 'Unknown',
@@ -592,12 +561,12 @@ export function markPlayed(): void {
   try {
     localStorage.setItem(FIRST_PLAY_KEY, '1');
   } catch {
-    /* Storage blocked — Posterity still plays this session; next visit is random. */
+    /* Storage blocked — the intro record still plays; the next press may repeat it. */
   }
 }
 
 /**
- * Posterity on the visitor's first play; random after that. See `pickTrack`.
+ * The intro record on the visitor's first play; random after that. See `pickTrack`.
  */
 export function pickFirstTrack(
   random: () => number = Math.random,

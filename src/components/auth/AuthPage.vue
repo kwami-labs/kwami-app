@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import WelcomeBlob from './WelcomeBlob.vue';
 import LoginButton from './LoginButton.vue';
@@ -7,16 +7,13 @@ import SoundtrackPill from './SoundtrackPill.vue';
 import AuthPreferencesPill from './AuthPreferencesPill.vue';
 import WelcomeVideoBackground from './WelcomeVideoBackground.vue';
 import { useWelcomeBackground } from '@/composables/useWelcomeBackground';
-import { useWelcomeSoundtrack } from '@/composables/useSoundtrack';
 import { useWelcomeKwamiHit } from '@/composables/useWelcomeKwamiHit';
 import { isAuthChromeTarget } from '@/utils/blobHitTest';
 
 const { t } = useI18n();
 const loginOpen = ref(false);
 const { video, shuffle } = useWelcomeBackground();
-const { currentTrack } = useWelcomeSoundtrack();
 const { hitsKwami } = useWelcomeKwamiHit();
-const youtubeOn = computed(() => Boolean(currentTrack.value?.youtube));
 
 /**
  * Double-click the empty backdrop to roll another clip. The same shuffle as
@@ -63,7 +60,7 @@ function onBackgroundPointerUp(event: PointerEvent) {
 
     <!-- A blue glow tuned for the painted gradient; over a video it only
          muddies whatever is playing. -->
-    <div v-if="!video && !youtubeOn" class="ambient" aria-hidden="true" />
+    <div v-if="!video" class="ambient" aria-hidden="true" />
 
     <h1 v-if="!loginOpen" class="hero-title" aria-label="kwami">
       <span class="title-main">KWAMI</span>
