@@ -136,6 +136,17 @@ describe('fitKwamiInView', () => {
     expect(small.setScale).toHaveBeenCalledWith(1.1);
   });
 
+  it('lets a chosen size pass the hero scale, up to what the screen holds', () => {
+    const fit = (desiredScale: number) =>
+      fitKwamiInView(makeKwami().kwami, desktopCanvas, { renderer: 'blob-xyz', desiredScale })
+        .scale;
+
+    expect(fit(4.6)).toBe(4.6);
+    // The top of the panel's slider still fits a desktop.
+    expect(fit(5)).toBe(5);
+    expect(fit(10)).toBeLessThan(6);
+  });
+
   it('scales the eye through its own setter', () => {
     const { kwami, setScale, setEyeScale } = makeKwami();
 

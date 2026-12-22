@@ -1,8 +1,10 @@
 /** One thing said with a pause in it is one message, however the transcript arrived. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createPinia, setActivePinia } from 'pinia';
 import { useTranscriptionState } from '../../src/composables/useTranscriptionState';
 
 describe('the pieces of what the user said', () => {
+  setActivePinia(createPinia());
   const state = useTranscriptionState();
   const said = () => state.liveMessages.value.map((m) => `${m.role}: ${m.content}`);
 

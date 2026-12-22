@@ -251,13 +251,18 @@ export const useThemeStore = defineStore('theme', () => {
   function pushToHistory() {
     if (isUndoRedoAction.value) return;
 
+    // A change may be pushed from both sides: before it, for what a slider has not
+    // recorded yet, and after it. Only the states that differ are steps.
+    const current = getCurrentSnapshot();
+    if (JSON.stringify(history.value[historyIndex.value]) === JSON.stringify(current)) return;
+
     // Trim future history if we're not at the end
     if (historyIndex.value < history.value.length - 1) {
       history.value = history.value.slice(0, historyIndex.value + 1);
     }
 
     // Add current state
-    history.value.push(getCurrentSnapshot());
+    history.value.push(current);
 
     // Limit history size
     if (history.value.length > MAX_HISTORY) {
@@ -270,7 +275,15 @@ export const useThemeStore = defineStore('theme', () => {
   // Debounced version for slider updates
   const pushToHistoryDebounced = debounce(pushToHistory, 500);
 
+  /** A whole theme from outside, another kwami's for instance: undo must not lead out of it. */
+  function loadSnapshot(snapshot: Partial<ThemeSettings>) {
+    applySnapshot(snapshot);
+    history.value = [getCurrentSnapshot()];
+    historyIndex.value = 0;
+  }
+
   function undo() {
+    pushToHistory();
     if (!canUndo.value) return;
     isUndoRedoAction.value = true;
     historyIndex.value--;
@@ -307,7 +320,7 @@ export const useThemeStore = defineStore('theme', () => {
       pushToHistory();
       applySnapshot(parsed);
       applyTheme();
-      setupFlashlight();
+      pushToHistory();
       return true;
     } catch (e) {
       console.error('Failed to import theme:', e);
@@ -364,7 +377,6 @@ export const useThemeStore = defineStore('theme', () => {
       }
     }
     applyTheme();
-    setupFlashlight();
 
     // Initialize history with current state
     history.value = [getCurrentSnapshot()];
@@ -583,6 +595,8 @@ export const useThemeStore = defineStore('theme', () => {
     root.style.setProperty('--flashlight-size', `${flashlightSize.value}px`);
     root.style.setProperty('--flashlight-intensity', `${flashlightIntensity.value / 100}`);
     root.style.setProperty('--flashlight-color', flashlightColor.value);
+    // Undo, another kwami's theme and the agent all change this without its own setter.
+    if (cursorFlashlight.value !== Boolean(flashlightElement)) setupFlashlight();
 
     saveSettings();
   }
@@ -807,7 +821,7 @@ export const useThemeStore = defineStore('theme', () => {
     }
 
     applyTheme();
-    setupFlashlight();
+    pushToHistory();
   }
 
   // Debounced setters for sliders
@@ -877,7 +891,6 @@ export const useThemeStore = defineStore('theme', () => {
 
   function setCursorFlashlight(value: boolean) {
     setSetting('cursorFlashlight', value);
-    setupFlashlight();
   }
 
   function setFlashlightSize(value: number) {
@@ -896,7 +909,7 @@ export const useThemeStore = defineStore('theme', () => {
     pushToHistory();
     applySnapshot(defaultSettings);
     applyTheme();
-    setupFlashlight();
+    pushToHistory();
   }
 
   // ============================================================================
@@ -991,7 +1004,7 @@ export const useThemeStore = defineStore('theme', () => {
 
     // Snapshot for per-kwami config
     getSnapshot: getCurrentSnapshot,
-    applySnapshot,
+    applySnapshot: loadSnapshot,
 
     // Actions
     loadSettings,

@@ -4,8 +4,8 @@ import { useI18n } from 'vue-i18n';
 import { panelIcons } from '@/constants/panel-icons';
 import { useKwami } from '@/composables/useKwami';
 import { useVoiceStore } from '@/stores/voice';
+import { usesLiveModel } from '@/lib/voiceEngines';
 import { storeToRefs } from 'pinia';
-import type { VoiceEnhancementsConfig, VADConfig } from 'kwami';
 import PanelSection from '@/components/ui/PanelSection.vue';
 import BaseToggle from '@/components/ui/BaseToggle.vue';
 import BaseSlider from '@/components/ui/BaseSlider.vue';
@@ -15,7 +15,7 @@ import PanelHeaderControls from '@/components/ui/PanelHeaderControls.vue';
 const { kwami, isConnected } = useKwami();
 const { t } = useI18n();
 const voiceStore = useVoiceStore();
-const { enhancementsState } = storeToRefs(voiceStore);
+const { enhancementsState, pipelineMode } = storeToRefs(voiceStore);
 
 // Reactive references backed by store (persist across panel switches)
 const turnDetection = enhancementsState.value.turnDetection;
@@ -44,8 +44,6 @@ onMounted(() => {
           savedMode && savedMode !== 'manual'
             ? (savedMode as typeof turnDetection.mode)
             : turnDetection.mode;
-        turnDetection.model =
-          (e.turnDetection.model as typeof turnDetection.model) ?? turnDetection.model;
         turnDetection.minEndpointingDelay =
           e.turnDetection.minEndpointingDelay ?? turnDetection.minEndpointingDelay;
         turnDetection.maxEndpointingDelay =
@@ -91,55 +89,17 @@ function setVocabulary(text: string) {
 
 function applySettings() {
   if (!kwami.value) return;
+  const agent = kwami.value.agent;
+  const config = voiceStore.listeningConfig;
 
-  const config: VoiceEnhancementsConfig & { vocabulary: string[]; thinkingSound: boolean } = {
-    vocabulary: enhancementsState.value.vocabulary,
-    turnDetection: {
-      enabled: turnDetection.enabled,
-      mode: turnDetection.mode,
-      model: turnDetection.model,
-      minEndpointingDelay: turnDetection.minEndpointingDelay,
-      maxEndpointingDelay: turnDetection.maxEndpointingDelay,
-      allowInterruptions: interruptions.enabled,
-      minInterruptionDuration: interruptions.minDuration,
-      minInterruptionWords: interruptions.minWords,
-    },
-    noiseCancellation: { enabled: noiseCancellation.enabled, mode: noiseCancellation.mode },
-    echoCancellation: audioProcessing.echoCancellation,
-    autoGainControl: audioProcessing.autoGainControl,
-    preemptiveGeneration: performance.preemptiveGeneration,
-    thinkingSound: performance.thinkingSound,
-  };
-
-  const vadConfig: VADConfig = {
-    provider: vad.provider as 'silero',
-    threshold: vad.threshold,
-    minSpeechDuration: vad.minSpeech,
-    minSilenceDuration: vad.minSilence,
-  };
-
-  // Update local config
-  kwami.value.agent.updateConfig({
+  // The SDK's copy, then a running call at once.
+  agent.updateConfig({
     livekit: {
-      ...kwami.value.agent.getConfig().livekit,
-      voice: {
-        ...kwami.value.agent.getConfig().livekit?.voice,
-        enhancements: config,
-        vad: vadConfig,
-      },
+      ...agent.getConfig().livekit,
+      voice: { ...agent.getConfig().livekit?.voice, ...config },
     },
   });
-
-  // If connected, sync to backend immediately
-  if (isConnected.value) {
-    console.log('📤 Syncing enhancements to backend:', config);
-    kwami.value.agent.syncConfigToBackend('voice', {
-      enhancements: config,
-      vad: vadConfig,
-    });
-  }
-
-  console.log('Enhancements applied:', config, vadConfig);
+  if (isConnected.value) agent.syncConfigToBackend('voice', config);
 }
 
 // =============================================================================
@@ -158,7 +118,6 @@ function debouncedApply() {
 // Watch all enhancement settings for changes
 watch(() => turnDetection.enabled, debouncedApply);
 watch(() => turnDetection.mode, debouncedApply);
-watch(() => turnDetection.model, debouncedApply);
 watch(() => turnDetection.minEndpointingDelay, debouncedApply);
 watch(() => turnDetection.maxEndpointingDelay, debouncedApply);
 watch(() => enhancementsState.value.vocabulary, debouncedApply);
@@ -193,12 +152,15 @@ watch(() => performance.thinkingSound, debouncedApply);
     <div class="panel-body">
       <!-- Turn Detection -->
       <PanelSection :title="t('enhancements.turnDetection')" icon="ph:chat-circle-dots-duotone">
+        <p v-if="usesLiveModel(pipelineMode)" class="note" role="note">
+          {{ t('enhancements.liveHint') }}
+        </p>
         <div class="row">
-          <div class="info">
-            <span class="label">{{ t('enhancements.enableTurnDetection') }}</span>
-            <span class="desc">{{ t('enhancements.enableTurnDetectionDesc') }}</span>
-          </div>
-          <BaseToggle v-model="turnDetection.enabled" />
+          <BaseToggle
+            v-model="turnDetection.enabled"
+            :label="t('enhancements.enableTurnDetection')"
+            :description="t('enhancements.enableTurnDetectionDesc')"
+          />
         </div>
 
         <div class="config-form" v-if="turnDetection.enabled">
@@ -209,16 +171,6 @@ watch(() => performance.thinkingSound, debouncedApply);
               { label: t('enhancements.modeModel'), value: 'model' },
               { label: t('enhancements.modeVad'), value: 'vad' },
               { label: t('enhancements.modeStt'), value: 'stt' },
-            ]"
-          />
-
-          <BaseSelect
-            v-if="turnDetection.mode === 'model'"
-            :label="t('enhancements.modelType')"
-            v-model="turnDetection.model"
-            :options="[
-              { label: t('enhancements.multilingual'), value: 'multilingual' },
-              { label: t('enhancements.englishOnly'), value: 'english' },
             ]"
           />
 
@@ -255,11 +207,11 @@ watch(() => performance.thinkingSound, debouncedApply);
       <!-- Interruptions -->
       <PanelSection :title="t('enhancements.interruptions')" icon="ph:hand-palm-duotone">
         <div class="row">
-          <div class="info">
-            <span class="label">{{ t('enhancements.allowInterruptions') }}</span>
-            <span class="desc">{{ t('enhancements.allowInterruptionsDesc') }}</span>
-          </div>
-          <BaseToggle v-model="interruptions.enabled" />
+          <BaseToggle
+            v-model="interruptions.enabled"
+            :label="t('enhancements.allowInterruptions')"
+            :description="t('enhancements.allowInterruptionsDesc')"
+          />
         </div>
         <div class="config-form" v-if="interruptions.enabled">
           <BaseSlider
@@ -282,11 +234,11 @@ watch(() => performance.thinkingSound, debouncedApply);
       <!-- Noise Cancellation -->
       <PanelSection :title="t('enhancements.noiseCancellation')" icon="ph:speaker-x-duotone">
         <div class="row">
-          <div class="info">
-            <span class="label">{{ t('enhancements.enableNoiseCancellation') }}</span>
-            <span class="desc">{{ t('enhancements.enableNoiseCancellationDesc') }}</span>
-          </div>
-          <BaseToggle v-model="noiseCancellation.enabled" />
+          <BaseToggle
+            v-model="noiseCancellation.enabled"
+            :label="t('enhancements.enableNoiseCancellation')"
+            :description="t('enhancements.enableNoiseCancellationDesc')"
+          />
         </div>
         <div class="config-form" v-if="noiseCancellation.enabled">
           <BaseSelect
@@ -299,6 +251,7 @@ watch(() => performance.thinkingSound, debouncedApply);
             ]"
           />
         </div>
+        <p class="note">{{ t('enhancements.nextCall') }}</p>
       </PanelSection>
 
       <!-- VAD Settings -->
@@ -336,36 +289,37 @@ watch(() => performance.thinkingSound, debouncedApply);
       <!-- Audio Enhancements -->
       <PanelSection :title="t('enhancements.audioProcessing')" icon="ph:speaker-high-duotone">
         <div class="row">
-          <div class="info">
-            <span class="label">{{ t('enhancements.echoCancellation') }}</span>
-            <span class="desc">{{ t('enhancements.echoCancellationDesc') }}</span>
-          </div>
-          <BaseToggle v-model="audioProcessing.echoCancellation" />
+          <BaseToggle
+            v-model="audioProcessing.echoCancellation"
+            :label="t('enhancements.echoCancellation')"
+            :description="t('enhancements.echoCancellationDesc')"
+          />
         </div>
         <div class="row">
-          <div class="info">
-            <span class="label">{{ t('enhancements.autoGainControl') }}</span>
-            <span class="desc">{{ t('enhancements.autoGainControlDesc') }}</span>
-          </div>
-          <BaseToggle v-model="audioProcessing.autoGainControl" />
+          <BaseToggle
+            v-model="audioProcessing.autoGainControl"
+            :label="t('enhancements.autoGainControl')"
+            :description="t('enhancements.autoGainControlDesc')"
+          />
         </div>
+        <p class="note">{{ t('enhancements.nextCall') }}</p>
       </PanelSection>
 
       <!-- Performance -->
       <PanelSection :title="t('enhancements.performance')" icon="ph:lightning-duotone">
         <div class="row">
-          <div class="info">
-            <span class="label">{{ t('enhancements.preemptiveGeneration') }}</span>
-            <span class="desc">{{ t('enhancements.preemptiveGenerationDesc') }}</span>
-          </div>
-          <BaseToggle v-model="performance.preemptiveGeneration" />
+          <BaseToggle
+            v-model="performance.preemptiveGeneration"
+            :label="t('enhancements.preemptiveGeneration')"
+            :description="t('enhancements.preemptiveGenerationDesc')"
+          />
         </div>
         <div class="row">
-          <div class="info">
-            <span class="label">{{ t('enhancements.thinkingSound') }}</span>
-            <span class="desc">{{ t('enhancements.thinkingSoundDesc') }}</span>
-          </div>
-          <BaseToggle v-model="performance.thinkingSound" />
+          <BaseToggle
+            v-model="performance.thinkingSound"
+            :label="t('enhancements.thinkingSound')"
+            :description="t('enhancements.thinkingSoundDesc')"
+          />
         </div>
       </PanelSection>
     </div>
@@ -382,10 +336,11 @@ watch(() => performance.thinkingSound, debouncedApply);
   border-radius: 10px;
   margin-bottom: 12px;
 }
-.info {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+.note {
+  margin: 0 0 12px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-tertiary);
 }
 .label {
   font-size: 13px;
@@ -406,54 +361,6 @@ watch(() => performance.thinkingSound, debouncedApply);
   border-radius: 8px;
 }
 
-.status-indicator {
-  margin: 0;
-}
-
-.live-notice,
-.saved-notice {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 12px 16px;
-  border-radius: var(--radius-md);
-  font-size: 12px;
-  font-weight: 500;
-  margin: 0;
-}
-
-.live-notice {
-  background: linear-gradient(135deg, rgba(0, 217, 255, 0.1), rgba(0, 255, 136, 0.1));
-  border: 1px solid rgba(0, 217, 255, 0.2);
-  color: var(--accent-primary);
-}
-
-.live-notice iconify-icon {
-  font-size: 16px;
-  animation: pulse 2s ease-in-out infinite;
-}
-
-.saved-notice {
-  background: var(--surface-1);
-  border: 1px solid var(--glass-border);
-  color: var(--text-secondary);
-}
-
-.saved-notice iconify-icon {
-  font-size: 16px;
-  color: var(--text-muted);
-}
-
-@keyframes pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.5;
-  }
-}
 .vocabulary {
   display: flex;
   flex-direction: column;

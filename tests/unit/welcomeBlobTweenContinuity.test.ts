@@ -16,7 +16,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
-import { useWelcomeRandomizer, RANDOMIZE_INTERVALS_MS } from '@/composables/useWelcomeRandomizer';
+import { DEFAULT_INTERVAL_MS, useWelcomeRandomizer } from '@/composables/useWelcomeRandomizer';
 
 const analyser = { smoothingTimeConstant: 0.35 };
 
@@ -157,7 +157,7 @@ beforeEach(() => {
   });
 
   blob.setSpikes.mockClear();
-  useWelcomeRandomizer().intervalMs.value = RANDOMIZE_INTERVALS_MS[0];
+  useWelcomeRandomizer().intervalMs.value = 1_000;
 });
 
 afterEach(async () => {
@@ -167,7 +167,7 @@ afterEach(async () => {
   // The rate is a real app singleton: hand it back on the default rather than
   // leaving it wherever the last test put it. Harmless under per-file module
   // isolation, a landmine the day anyone takes vitest's `isolate: false` hint.
-  useWelcomeRandomizer().intervalMs.value = RANDOMIZE_INTERVALS_MS[0];
+  useWelcomeRandomizer().intervalMs.value = DEFAULT_INTERVAL_MS;
 });
 
 describe('the welcome blob tween', () => {

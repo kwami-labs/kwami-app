@@ -74,6 +74,7 @@ describe('useUserToolRegistration', () => {
       'list_calendar_events',
     ]);
     expect(useToolCatalogStore().groupOf('get_weather')).toBe('custom');
+    await vi.waitFor(() => expect(live.agent.syncConfigToBackend).toHaveBeenCalled());
     const sync = live.agent.syncConfigToBackend.mock.calls.at(-1);
     expect(sync?.[0]).toBe('tools');
     expect((sync?.[1] as { name: string }[])[0].name).toBe('get_weather');

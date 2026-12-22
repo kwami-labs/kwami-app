@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue';
+import { ref, computed, nextTick, onMounted, onUnmounted, useId } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 const props = defineProps<{
@@ -10,11 +10,14 @@ const props = defineProps<{
   placeholder?: string;
   disabled?: boolean;
   block?: boolean;
+  /** For a select with no visible label. */
+  ariaLabel?: string;
 }>();
 
 const emit = defineEmits(['update:modelValue']);
 const { t } = useI18n();
 
+const triggerId = useId();
 const isOpen = ref(false);
 const selectRef = ref<HTMLElement | null>(null);
 const triggerRef = ref<HTMLElement | null>(null);
@@ -157,20 +160,30 @@ onUnmounted(() => {
     :class="{ disabled, open: isOpen, block }"
     @keydown="handleKeydown"
   >
-    <label v-if="label" class="label">
+    <label v-if="label" :id="`${triggerId}-label`" class="label" :for="triggerId">
       <iconify-icon v-if="icon" :icon="icon"></iconify-icon>
       {{ label }}
     </label>
 
+    <!-- Named by its label and its value: a label alone would hide what is chosen. -->
     <button
+      :id="triggerId"
       ref="triggerRef"
       type="button"
+      :aria-label="ariaLabel"
+      :aria-labelledby="label ? `${triggerId}-label ${triggerId}-value` : undefined"
+      aria-haspopup="listbox"
+      :aria-expanded="isOpen"
       class="select-trigger"
       :disabled="disabled"
       @click="toggle"
       :tabindex="disabled ? -1 : 0"
     >
-      <span class="select-value" :class="{ placeholder: !selectedOption }">
+      <span
+        :id="`${triggerId}-value`"
+        class="select-value"
+        :class="{ placeholder: !selectedOption }"
+      >
         <iconify-icon
           v-if="selectedOption?.icon"
           :icon="selectedOption.icon"
@@ -189,11 +202,13 @@ onUnmounted(() => {
           :style="dropdownStyle"
           :data-placement="dropdownPlacement"
         >
-          <div class="dropdown-scroll">
+          <div class="dropdown-scroll" role="listbox">
             <button
               v-for="(opt, idx) in options"
               :key="opt.value"
               type="button"
+              role="option"
+              :aria-selected="opt.value === modelValue"
               class="dropdown-option"
               :class="{
                 selected: opt.value === modelValue,

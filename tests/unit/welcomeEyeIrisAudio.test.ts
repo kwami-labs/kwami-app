@@ -10,7 +10,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
-import { RANDOMIZE_INTERVALS_MS, useWelcomeRandomizer } from '@/composables/useWelcomeRandomizer';
+import { useWelcomeRandomizer } from '@/composables/useWelcomeRandomizer';
 import {
   EYE_AUDIO_SMOOTHING,
   EYE_PUPIL_RESPONSE,
@@ -112,7 +112,11 @@ vi.mock('kwami', () => ({
 const BIN_HZ = 44_100 / 2_048;
 
 function fill(fromHz: number, toHz: number, level: number, into = new Uint8Array(BIN_COUNT)) {
-  for (let i = Math.round(fromHz / BIN_HZ); i < Math.min(BIN_COUNT, Math.round(toHz / BIN_HZ)); i += 1) {
+  for (
+    let i = Math.round(fromHz / BIN_HZ);
+    i < Math.min(BIN_COUNT, Math.round(toHz / BIN_HZ));
+    i += 1
+  ) {
     into[i] = Math.round(level * 255);
   }
   return into;
@@ -165,7 +169,7 @@ beforeEach(() => {
   eye.setShimmerStrength.mockClear();
   eye.setShimmerSpeed.mockClear();
   eye.setPupilRadius.mockClear();
-  useWelcomeRandomizer().intervalMs.value = RANDOMIZE_INTERVALS_MS[0];
+  useWelcomeRandomizer().intervalMs.value = 1_000;
 });
 
 afterEach(async () => {

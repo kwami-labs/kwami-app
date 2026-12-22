@@ -103,10 +103,6 @@ export const useJarvisStore = defineStore('jarvis', () => {
     // not the dice's.
   }
 
-  function syncFromKwami(renderer: { getConfig: () => Partial<JarvisState> }) {
-    importState(renderer.getConfig());
-  }
-
   return {
     state,
     resetAll,
@@ -114,6 +110,5 @@ export const useJarvisStore = defineStore('jarvis', () => {
     importState,
     applyPalettePreset,
     randomizeAll,
-    syncFromKwami,
   };
 });

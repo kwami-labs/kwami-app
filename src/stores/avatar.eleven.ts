@@ -62,10 +62,6 @@ export const useElevenStore = defineStore('eleven', () => {
     }
   }
 
-  function syncFromKwami(renderer: { getConfig: () => Partial<ElevenState> }) {
-    importState(renderer.getConfig());
-  }
-
   return {
     state,
     resetAll,
@@ -73,6 +69,5 @@ export const useElevenStore = defineStore('eleven', () => {
     importState,
     applyPalettePreset,
     randomizeAll,
-    syncFromKwami,
   };
 });

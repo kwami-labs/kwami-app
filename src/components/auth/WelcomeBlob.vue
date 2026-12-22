@@ -98,13 +98,12 @@ const ANALYSER_SMOOTHING = 0.72;
  * bigger; the quiet between beats is smaller, which is what "synchronised"
  * actually looks like.
  *
- * The three sum to 3.11, and the SDK caps `audioPush` at 3 — but that cap is on
- * `reactivity` times the band energy, which runs around 0.35, so the real peak
- * is near 1.1 and the clamp is not what is shaping this.
+ * The pulse was 2.35 until the whole screen was judged too intense: a body that
+ * leaps on every kick is a dance floor, not a login. At 1 the beat still leads.
  */
 const RESTING_REACTIVITY = 0.34;
 const LEVEL_REACTIVITY = 0.42;
-const PULSE_REACTIVITY = 2.35;
+const PULSE_REACTIVITY = 1;
 
 /**
  * What the SDK's own audio path is for, now that the beat arrives through
@@ -170,7 +169,7 @@ const FOLLOW_SMOOTH = 0.1;
  * constant has to choose between the two, and the 105 ms it was set to spent
  * most of its budget arriving late.
  */
-const BOB_DEPTH = 0.2;
+const BOB_DEPTH = 0.1;
 const BOB_ATTACK_MS = 45;
 const BOB_RELEASE_MS = 190;
 
@@ -182,28 +181,6 @@ const BOB_RELEASE_MS = 190;
  * `boostEyeLevels` is what actually lands the beat; this is the fall.
  */
 const BAND_ENVELOPE = { attackMs: 22, releaseMs: 160 } as const;
-
-/**
- * How long a renderer has to stay up before the next roll may replace it.
- *
- * A skin is a shader swap and can land on every tick — that is what the rate
- * button is promising. A renderer is a different object: flashing the eye for
- * one second at the 1s default reads as a glitch, not a new look. Skin follows
- * the pill; this floor is only for blob ↔ eye.
- */
-const RENDERER_SWAP_MIN_MS = 6_000;
-
-/**
- * A tween now fills its whole interval rather than 85% of it.
- *
- * With `remixShape` the destination is a fresh roll of spikes and amplitude,
- * so there is no longer a reason to arrive early and hold: holding is a
- * stillness between two moves, and running the morph edge to edge is what
- * makes the shape one continuous motion. The cap only bites at the slow rates
- * the pill offers, where a ten-minute tween would be indistinguishable from a
- * frozen blob anyway.
- */
-const MAX_TWEEN_MS = 8_000;
 
 const containerRef = ref<HTMLDivElement | null>(null);
 const kwamiRef = shallowRef<Kwami | null>(null);
@@ -228,17 +205,14 @@ const PALETTE = ['#359EEE', '#FFC43D', '#EF476F', '#03CEA4'] as const;
 /**
  * Smooth, liquid skins only. `flat`, `stepped`, `toon-matcap`, `outlined` and
  * `halftone` shade in facets or graphic steps, which is the triangle body
- * this screen is trying not to be.
+ * this screen is trying not to be. `banded`, `striped`, `spiral`, `plasma` and
+ * `hologram` are left out for being loud: their patterns crawl as it moves.
  */
 const ALL_SUBTYPES = [
   'radial',
-  'banded',
-  'striped',
   'marble',
   'fresnel',
   'iridescent',
-  'spiral',
-  'plasma',
   'gradient',
   'matte',
   'glossy',
@@ -247,10 +221,8 @@ const ALL_SUBTYPES = [
   'chrome',
   'clay',
   'jade',
-  'hologram',
 ] as const;
 
-type Subtype = (typeof ALL_SUBTYPES)[number];
 type WelcomeRenderer = KwamiHeroRenderer;
 
 type EyeColorPalette = {
@@ -401,16 +373,8 @@ function pickRendererByProbability(): WelcomeRenderer {
   return 'eye-iris';
 }
 
-function pickEyeColors(previous: EyeColorPalette | null): EyeColorPalette {
-  let next = EYE_COLOR_PALETTES[Math.floor(Math.random() * EYE_COLOR_PALETTES.length)]!;
-  if (previous && EYE_COLOR_PALETTES.length > 1) {
-    let guard = 0;
-    while (next.base === previous.base && guard < 8) {
-      next = EYE_COLOR_PALETTES[Math.floor(Math.random() * EYE_COLOR_PALETTES.length)]!;
-      guard += 1;
-    }
-  }
-  return next;
+function pickEyeColors(): EyeColorPalette {
+  return EYE_COLOR_PALETTES[Math.floor(Math.random() * EYE_COLOR_PALETTES.length)]!;
 }
 
 onMounted(async () => {
@@ -608,8 +572,6 @@ onMounted(async () => {
     let pupilMotionCurrent = 0;
     let eyeBasePupilRadius: number | null = null;
     let eyeAudioApplied = false;
-    let lastBlobSubtype: Subtype | null = null;
-    let lastEyePalette: EyeColorPalette | null = null;
     const eyeFollowRange = 0.35;
     const eyeFollowSmoothing = 0.1;
     const pupilMaxBoost = 0.18;
@@ -617,15 +579,17 @@ onMounted(async () => {
     const pupilSmoothing = 0.12;
 
     let activeRenderer: WelcomeRenderer = 'blob-xyz';
-    // Negative infinity, not 0: `performance.now()` is time since the page
-    // loaded, so a login screen that mounted inside the first six seconds would
-    // otherwise open without ever being allowed to roll the eye.
-    let lastRendererSwapAt = Number.NEGATIVE_INFINITY;
+    // Renderer, skin and wireframe can only be cut to, never blended, so they
+    // are rolled once on arrival. After that the avatar only ever morphs.
+    let arrived = false;
 
     // The shape the component believes in, independent of which renderer is up.
     // Carrying it across an eye-iris round trip is what stops the blob snapping
     // back to a stranger's parameters when it returns.
     let shapeFrom = randomShape();
+    // The roll's own colours are any RGB at all, near-black included, and this is
+    // what the screen opens on.
+    shapeFrom.channels = paletteToChannels(shuffleColors());
     const shapeLive = cloneShape(shapeFrom);
     let shapeTo = cloneShape(shapeFrom);
     let tweenElapsedMs = 0;
@@ -1022,27 +986,13 @@ onMounted(async () => {
       window.removeEventListener('pointercancel', onPointerUp);
     };
 
-    const pickSubtype = (): Subtype => {
-      let subtype: Subtype = ALL_SUBTYPES[Math.floor(Math.random() * ALL_SUBTYPES.length)]!;
-      if (lastBlobSubtype && ALL_SUBTYPES.length > 1) {
-        let guard = 0;
-        while (subtype === lastBlobSubtype && guard < 8) {
-          subtype = ALL_SUBTYPES[Math.floor(Math.random() * ALL_SUBTYPES.length)]!;
-          guard += 1;
-        }
-      }
-      return subtype;
-    };
-
     const doRandomize = () => {
       // Not while a wallet is open: a re-roll can switch renderers, and the new
       // one starts its own loop — which would put the main thread back under
       // load behind the suspension's back.
       if (isAwaitingWallet.value) return;
 
-      const now = performance.now();
-      const canSwapRenderer = now - lastRendererSwapAt >= RENDERER_SWAP_MIN_MS;
-      const nextRenderer = canSwapRenderer ? pickRendererByProbability() : activeRenderer;
+      const nextRenderer = arrived ? activeRenderer : pickRendererByProbability();
 
       // Called even when the renderer is unchanged: the SDK returns early on a
       // no-op switch, and keeping the call unconditional means one line marks
@@ -1064,21 +1014,20 @@ onMounted(async () => {
         applyBlobAudioEffects();
         settleBlobRotation();
 
-        // Spikes, amplitude and the palette re-roll every tick — that is the
-        // look the rate button is selling — and the rAF loop walks there
-        // across the interval. Time still drifts, so the surface does not boil
-        // when the destination is a stranger.
+        // Spikes, amplitude and the palette re-roll every tick, and the rAF
+        // loop walks there across the whole interval: arriving early would put
+        // a stillness between two moves. Time still drifts, so the surface
+        // does not boil when the destination is a stranger.
         shapeFrom = cloneShape(shapeLive);
         shapeTo = remixShape(shapeLive);
         shapeTo.channels = paletteToChannels(shuffleColors());
         tweenElapsedMs = 0;
-        tweenDurationMs = Math.min(MAX_TWEEN_MS, randomizeIntervalMs.value);
+        tweenDurationMs = randomizeIntervalMs.value;
 
-        const activeBlob = kwami.avatar.getBlob();
-        if (activeBlob) {
-          lastBlobSubtype = pickSubtype();
+        if (!arrived) {
+          const subtype = ALL_SUBTYPES[Math.floor(Math.random() * ALL_SUBTYPES.length)]!;
           try {
-            kwami.avatar.setSkin(lastBlobSubtype as Parameters<typeof kwami.avatar.setSkin>[0]);
+            kwami.avatar.setSkin(subtype as Parameters<typeof kwami.avatar.setSkin>[0]);
           } catch {}
           try {
             kwami.avatar.setWireframe(pickWelcomeWireframe());
@@ -1089,7 +1038,7 @@ onMounted(async () => {
         // colours it just reset are the ones the change check below would
         // otherwise call unchanged.
         pushShapeToBlob(true);
-      } else {
+      } else if (!arrived) {
         // The eye has no geometry to rebuild, so `randomize()` is cheap here:
         // it is palette and fibre uniforms and nothing else.
         try {
@@ -1097,9 +1046,8 @@ onMounted(async () => {
         } catch {}
         const eye = kwami.avatar.getEyeIris() as WelcomeEye | null;
         if (eye) {
-          lastEyePalette = pickEyeColors(lastEyePalette);
           try {
-            eye.setColors?.(lastEyePalette);
+            eye.setColors?.(pickEyeColors());
           } catch {}
           applyEyeAudioLook(eye);
           eyeAudioApplied = true;
@@ -1107,7 +1055,7 @@ onMounted(async () => {
         if (switched) bandEnvelope.reset();
       }
 
-      if (canSwapRenderer) lastRendererSwapAt = now;
+      arrived = true;
 
       frameKwami(nextRenderer);
 

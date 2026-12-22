@@ -73,7 +73,7 @@ bun run cf:deploy:dev       # dev Worker `kwami-app-dev` → dev.kwami.io
 | Branch | App | API | Worker |
 | --- | --- | --- | --- |
 | `main` | `https://kwami.io` | `https://api.kwami.io` | `kwami-app` |
-| `dev` | `https://dev.kwami.io` | `https://api.dev.kwami.io` | `kwami-app-dev` |
+| `dev` | `https://dev.kwami.io` | `https://kwami-lk-api-dev.nexow.workers.dev` | `kwami-app-dev` |
 
 `VITE_*` is baked at build time. `VITE_API_URL` is fixed per channel in `cd.yml`. The app host and the API host are different: this Worker only serves static assets.
 

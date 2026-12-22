@@ -232,6 +232,7 @@ describe('BrainAgents', () => {
       title: 'facturas',
       recurrence: 'daily',
       local_time: '07:30',
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       agent_id: 'a1',
       target: 'cloud',
     });

@@ -1,26 +1,17 @@
 <script setup lang="ts">
-import type { InteractionAction } from '@/stores/avatar';
 import { ref, watch, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { storeToRefs } from 'pinia';
-import { useKwami } from '@/composables/useKwami';
 import { useBlackHoleStore, type BlackHoleColorScheme } from '@/stores/avatar.black-hole';
-import {
-  useAvatarInteractions,
-  actionOptions,
-  cursorOptions,
-} from '@/composables/avatar/useAvatarInteractions';
 import { randomHex, randomInRange } from '@/utils/color';
 import PanelSection from '@/components/ui/PanelSection.vue';
 import BaseSlider from '@/components/ui/BaseSlider.vue';
 import BaseToggle from '@/components/ui/BaseToggle.vue';
-import BaseSelect from '@/components/ui/BaseSelect.vue';
 import BaseColorPicker from '@/components/ui/BaseColorPicker.vue';
 import AudioVisualizer from '../audio/AudioVisualizer.vue';
 import MicrophoneControl from '../audio/MicrophoneControl.vue';
 
 const { t } = useI18n();
-const { kwami } = useKwami();
 const blackHoleStore = useBlackHoleStore();
 const {
   colorScheme,
@@ -30,8 +21,6 @@ const {
   animation,
   orientation,
   effects,
-  clickEvents,
-  cursorTouch,
   audio,
   scale,
   cameraZoom,
@@ -39,21 +28,6 @@ const {
 
 // Link toggle for orientation
 const linkOrientation = ref(false);
-
-// =====================================================
-// COMPOSABLES
-// =====================================================
-function getBlackHole() {
-  return kwami.value?.avatar.getBlackHole() ?? undefined;
-}
-
-const { executeAction } = useAvatarInteractions({
-  getRenderer: getBlackHole,
-});
-
-function testAction(action: InteractionAction) {
-  executeAction(action);
-}
 
 // =====================================================
 // OPTIONS
@@ -66,13 +40,6 @@ const schemeOptions = computed(() => [
   { label: t('blackHoleAvatar.schemeNebula'), value: 'nebula' },
   { label: t('blackHoleAvatar.schemeVoid'), value: 'void' },
 ]);
-
-const localizedActionOptions = computed(() =>
-  actionOptions.map((o) => ({ ...o, label: t(`avatarActions.${o.value}`) })),
-);
-const localizedCursorOptions = computed(() =>
-  cursorOptions.map((o) => ({ ...o, label: t(`avatarCursors.${o.value}`) })),
-);
 
 // =====================================================
 // HELPERS (Removed or replaced)
@@ -175,21 +142,6 @@ watch(
       orientation.value.z = val;
     }
   },
-);
-
-// =====================================================
-// INTERACTION WATCHERS
-// =====================================================
-
-watch(
-  clickEvents,
-  (_config) => {
-    const bh = getBlackHole();
-    if (!bh) return;
-
-    // Black hole doesn't have click callbacks yet, but we can set them up for future
-  },
-  { deep: true, immediate: true },
 );
 </script>
 
@@ -451,18 +403,7 @@ watch(
       </button>
     </template>
     <p class="section-desc">{{ t('blackHoleAvatar.animationDesc') }}</p>
-    <div class="toggle-row">
-      <BaseToggle :label="t('blackHoleAvatar.autoRotateCamera')" v-model="animation.autoRotate" />
-    </div>
-    <div class="slider-group" style="margin-top: 12px">
-      <BaseSlider
-        v-if="animation.autoRotate"
-        :label="t('blackHoleAvatar.cameraRotationSpeed')"
-        :min="0.01"
-        :max="0.3"
-        :step="0.01"
-        v-model="animation.autoRotateSpeed"
-      />
+    <div class="slider-group">
       <BaseSlider
         :label="t('blackHoleAvatar.diskRotationSpeed')"
         :min="0"
@@ -525,136 +466,6 @@ watch(
         :max="360"
         :step="1"
         v-model="orientation.z"
-      />
-    </div>
-  </PanelSection>
-
-  <!-- ==================== CLICK EVENTS ==================== -->
-  <PanelSection
-    :title="t('blackHoleAvatar.clickEvents')"
-    icon="ph:cursor-click-duotone"
-    collapsible
-  >
-    <p class="section-desc">{{ t('blackHoleAvatar.clickEventsDesc') }}</p>
-
-    <div class="interaction-row">
-      <div class="interaction-header">
-        <iconify-icon icon="ph:hand-tap-duotone"></iconify-icon>
-        <span>{{ t('blobAvatar.singleClick') }}</span>
-        <BaseToggle v-model="clickEvents.click.enabled" size="sm" />
-      </div>
-      <div class="interaction-config" v-if="clickEvents.click.enabled">
-        <BaseSelect
-          :label="t('blobAvatar.action')"
-          v-model="clickEvents.click.action"
-          :options="localizedActionOptions"
-        />
-        <button
-          class="test-btn"
-          @click="testAction(clickEvents.click.action)"
-          :title="t('blackHoleAvatar.testAction')"
-        >
-          <iconify-icon icon="ph:play-fill"></iconify-icon>
-        </button>
-      </div>
-    </div>
-
-    <div class="interaction-row">
-      <div class="interaction-header">
-        <iconify-icon icon="ph:hand-duotone"></iconify-icon>
-        <span>{{ t('blobAvatar.doubleClick') }}</span>
-        <BaseToggle v-model="clickEvents.doubleClick.enabled" size="sm" />
-      </div>
-      <div class="interaction-config" v-if="clickEvents.doubleClick.enabled">
-        <BaseSelect
-          :label="t('blobAvatar.action')"
-          v-model="clickEvents.doubleClick.action"
-          :options="localizedActionOptions"
-        />
-        <button
-          class="test-btn"
-          @click="testAction(clickEvents.doubleClick.action)"
-          :title="t('blackHoleAvatar.testAction')"
-        >
-          <iconify-icon icon="ph:play-fill"></iconify-icon>
-        </button>
-      </div>
-    </div>
-
-    <div class="interaction-row">
-      <div class="interaction-header">
-        <iconify-icon icon="ph:mouse-right-click-duotone"></iconify-icon>
-        <span>{{ t('blobAvatar.rightClick') }}</span>
-        <BaseToggle v-model="clickEvents.rightClick.enabled" size="sm" />
-      </div>
-      <div class="interaction-config" v-if="clickEvents.rightClick.enabled">
-        <BaseSelect
-          :label="t('blobAvatar.action')"
-          v-model="clickEvents.rightClick.action"
-          :options="localizedActionOptions"
-        />
-        <button
-          class="test-btn"
-          @click="testAction(clickEvents.rightClick.action)"
-          :title="t('blackHoleAvatar.testAction')"
-        >
-          <iconify-icon icon="ph:play-fill"></iconify-icon>
-        </button>
-      </div>
-    </div>
-
-    <div class="interaction-row">
-      <div class="interaction-header">
-        <iconify-icon icon="ph:mouse-right-click-duotone"></iconify-icon>
-        <span>{{ t('blobAvatar.doubleRightClick') }}</span>
-        <BaseToggle v-model="clickEvents.doubleRightClick.enabled" size="sm" />
-      </div>
-      <div class="interaction-config" v-if="clickEvents.doubleRightClick.enabled">
-        <BaseSelect
-          :label="t('blobAvatar.action')"
-          v-model="clickEvents.doubleRightClick.action"
-          :options="localizedActionOptions"
-        />
-        <button
-          class="test-btn"
-          @click="testAction(clickEvents.doubleRightClick.action)"
-          :title="t('blackHoleAvatar.testAction')"
-        >
-          <iconify-icon icon="ph:play-fill"></iconify-icon>
-        </button>
-      </div>
-    </div>
-  </PanelSection>
-
-  <!-- ==================== HOVER & DRAG ==================== -->
-  <PanelSection :title="t('blackHoleAvatar.hoverDrag')" icon="ph:hand-duotone" collapsible>
-    <p class="section-desc">{{ t('blackHoleAvatar.hoverDragDesc') }}</p>
-
-    <div class="toggle-row">
-      <BaseToggle :label="t('blackHoleAvatar.enableHover')" v-model="cursorTouch.hover.enabled" />
-    </div>
-    <div v-if="cursorTouch.hover.enabled" class="hover-config">
-      <BaseToggle
-        :label="t('blackHoleAvatar.highlightOnHover')"
-        v-model="cursorTouch.hover.highlightOnHover"
-      />
-      <BaseSelect
-        :label="t('blackHoleAvatar.cursorStyle')"
-        v-model="cursorTouch.hover.cursorStyle"
-        :options="localizedCursorOptions"
-      />
-    </div>
-
-    <div class="toggle-row" style="margin-top: 12px">
-      <BaseToggle :label="t('blackHoleAvatar.enableDrag')" v-model="cursorTouch.drag.enabled" />
-    </div>
-    <div v-if="cursorTouch.drag.enabled" class="slider-group">
-      <BaseSlider
-        :label="t('blobAvatar.sensitivity')"
-        :min="0.1"
-        :max="3"
-        :step="0.1"
-        v-model="cursorTouch.drag.sensitivity"
       />
     </div>
   </PanelSection>

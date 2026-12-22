@@ -36,6 +36,10 @@ const groupsEn = {
     title: 'Google',
     hint: 'Gmail, Calendar, Drive, Docs, Sheets and more from your Google accounts.',
   },
+  connectors: {
+    title: 'Connected apps',
+    hint: 'Notion, Todoist, Dropbox and the other apps you connected.',
+  },
   companions: {
     title: 'Companions and account',
     hint: 'Create, rename and delete kwamis; credits and sign-out.',
@@ -78,6 +82,10 @@ const groupsEs: typeof groupsEn = {
   google: {
     title: 'Google',
     hint: 'Gmail, Calendar, Drive, Docs, Sheets y más de tus cuentas de Google.',
+  },
+  connectors: {
+    title: 'Apps conectadas',
+    hint: 'Notion, Todoist, Dropbox y las demás apps que hayas conectado.',
   },
   companions: {
     title: 'Kwamis y cuenta',

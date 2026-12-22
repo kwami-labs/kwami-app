@@ -45,9 +45,7 @@ const {
 function togglePlayback() {
   const starting = !isPlaying.value;
   toggle();
-  // A youtube record paints its own watch video. Only Mixkit cuts — no
-  // watch URL — still roll a stock clip so play is never a still gradient.
-  if (starting && !video.value && !currentTrack.value?.youtube) shuffle();
+  if (starting && !video.value) shuffle();
 }
 
 const toggleLabel = computed(() =>

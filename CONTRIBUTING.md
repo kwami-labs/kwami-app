@@ -38,7 +38,7 @@ The type prefix matches the Conventional Commit types below. Branches are delete
 
 ### `dev` and `main`
 
-**Both channels deploy.** `dev` ships to Worker `kwami-app-dev` at `dev.kwami.io` and calls `https://api.dev.kwami.io`. `main` ships to Worker `kwami-app` at `kwami.io` and calls `https://api.kwami.io`. Releases are cut only on `main`.
+**Both channels deploy.** `dev` ships to Worker `kwami-app-dev` at `dev.kwami.io` and calls `https://kwami-lk-api-dev.nexow.workers.dev`. `main` ships to Worker `kwami-app` at `kwami.io` and calls `https://api.kwami.io`. Releases are cut only on `main`.
 
 A push to `dev` runs the **fast lane** — `lint` and `unit` — and skips `e2e`, `vuln` and `build`. `dev` is the branch you push to repeatedly, and those three cost minutes each. The full suite still runs on every pull request, so nothing reaches `main` without it. The fast lane is a shorter feedback loop, not a lower bar.
 
@@ -48,7 +48,7 @@ A push to `dev` runs the **fast lane** — `lint` and `unit` — and skips `e2e`
 | push `dev` | yes | **no** | deploy `kwami-app-dev` → `dev.kwami.io` |
 | push `main` | yes | yes | **release**, deploy `kwami-app` → `kwami.io` |
 
-`cd.yml` is called by `ci.yml` once every gate on that commit has gone green. Create GitHub Environments `production` and `dev` with their own `CLOUDFLARE_*` and `VITE_*` values. `VITE_API_URL` is fixed in `cd.yml`, not a variable.
+`cd.yml` is called by `ci.yml` once every gate on that commit has gone green. Create GitHub Environments `production` and `dev` with their own `CLOUDFLARE_*` and `VITE_*` values, plus `RELEASE_DEPLOY_KEY` (the private half of a write deploy key) in `production`. `VITE_API_URL` is fixed in `cd.yml`, not a variable.
 
 ## Commits and pull request titles
 

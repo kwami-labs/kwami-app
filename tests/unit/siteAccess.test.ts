@@ -4,9 +4,11 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
 import { mountWithPinia } from '../helpers/mount';
 import { i18n, setLocale } from '../../src/i18n';
 import { api } from '../../src/lib/apiClient';
+import { useAuthStore } from '../../src/stores/auth';
 import {
   DEFAULT_SITE_ACCESS,
   SITE_ACCESS_LEVELS,
@@ -40,6 +42,7 @@ const LIST = {
 
 beforeEach(() => {
   setLocale('es');
+  setActivePinia(createPinia());
   resetSiteAccess();
 });
 afterEach(() => {
@@ -98,6 +101,22 @@ describe('useSiteAccess', () => {
     const access = useSiteAccess();
     await access.load();
     expect(access.defaultLevel.value).toBe(DEFAULT_SITE_ACCESS);
+  });
+
+  it('never shows one person the list of another', async () => {
+    const auth = useAuthStore();
+    auth.user = { id: 'ana' } as never;
+    const get = vi.spyOn(api, 'get').mockResolvedValue(LIST as never);
+    const access = useSiteAccess();
+    await access.load();
+    expect(access.pending.value).toHaveLength(1);
+
+    auth.user = { id: 'ben' } as never;
+    get.mockRejectedValue(new Error('offline'));
+    await access.load();
+    expect(access.pending.value).toEqual([]);
+    expect(access.sites.value).toEqual([]);
+    expect(access.unavailable.value).toBe(true);
   });
 
   it('adding a site Jarvis asked for answers the request', async () => {

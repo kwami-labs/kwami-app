@@ -126,6 +126,37 @@ describe('MCP servers', () => {
     await nextTick();
     expect(live.registry.size).toBe(0);
     expect(live.agent.unregisterTool).toHaveBeenCalledWith('dw__a');
+    // The agent in the call has to hear it too.
+    await vi.waitFor(() =>
+      expect(live.agent.syncConfigToBackend).toHaveBeenLastCalledWith('tools', []),
+    );
+  });
+
+  it('takes the tools back when a reconnect fails, and tries again by itself', async () => {
+    offered[DW] = [{ name: 'a' }];
+    const live = setup([]);
+    useUserToolsStore().saveServer({ name: 'dw', url: DW });
+    await flushPromises();
+    failing.add(DW);
+    vi.useFakeTimers();
+    await useMcpServers().connect({ name: 'dw', url: DW }, live as never);
+    expect(live.registry.size).toBe(0);
+    failing.clear();
+    await vi.advanceTimersByTimeAsync(15_000);
+    vi.useRealTimers();
+    expect([...live.registry.keys()]).toEqual(['dw__a']);
+  });
+
+  it('keeps tools of two servers whose names clean up to the same', async () => {
+    const other = 'https://mcp.example.com/mcp';
+    offered[DW] = [{ name: 'a' }];
+    offered[other] = [{ name: 'a' }];
+    const live = setup([]);
+    const store = useUserToolsStore();
+    store.saveServer({ name: 'my app', url: DW });
+    store.saveServer({ name: 'my-app', url: other });
+    await flushPromises();
+    expect([...live.registry.keys()].sort()).toEqual(['my_app__a', 'my_app__a_2']);
   });
 
   it('records a failure instead of registering anything', async () => {

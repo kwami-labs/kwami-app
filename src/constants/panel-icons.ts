@@ -10,6 +10,7 @@ export const panelIcons = {
   enhancements: 'ph:sliders-duotone',
   soul: 'ph:heart-duotone',
   memory: 'ph:brain-duotone',
+  connections: 'ph:plugs-connected-duotone',
   tools: 'ph:wrench-duotone',
   access: 'ph:shield-checkered-duotone',
   metrics: 'ph:chart-line-up-duotone',

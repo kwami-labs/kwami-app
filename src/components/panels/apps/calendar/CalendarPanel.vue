@@ -27,6 +27,10 @@ const eventTypeOptions: CalendarEventType[] = [
   'other',
 ];
 
+/** An empty day and a day that could not be loaded must not look the same. */
+const loadFailed = ref(false);
+const emptyDayText = computed(() => (loadFailed.value ? '—' : t('calendar.noEvents')));
+
 const showForm = ref(false);
 const editingEventId = ref<string | null>(null);
 const form = ref({
@@ -132,27 +136,28 @@ const weekDays = computed(() => {
 
 const hours = Array.from({ length: 13 }, (_, i) => `${String(i + 8).padStart(2, '0')}:00`);
 
-/**
- * The stored timestamp is UTC, so slicing the raw string yields the UTC day.
- * Convert to the viewer's local day instead, matching toDateKey — otherwise a
- * late-evening event west of UTC lands on tomorrow's cell.
- */
-function eventDateKey(event: CalendarEvent) {
-  return toDateKey(new Date(event.starts_at));
-}
-
 function timeRange(event: CalendarEvent) {
   const start = new Date(event.starts_at);
   const end = new Date(event.ends_at);
-  const startText = start.toLocaleTimeString(locale.value, { hour: '2-digit', minute: '2-digit' });
-  const endText = end.toLocaleTimeString(locale.value, { hour: '2-digit', minute: '2-digit' });
-  return `${startText} - ${endText}`;
+  const time = { hour: '2-digit', minute: '2-digit' } as const;
+  // Over several days the hours alone would read as one short event.
+  const format: Intl.DateTimeFormatOptions =
+    toDateKey(start) === toDateKey(end) ? time : { month: 'short', day: 'numeric', ...time };
+  return `${start.toLocaleString(locale.value, format)} - ${end.toLocaleString(locale.value, format)}`;
 }
 
+/**
+ * Every event that touches the viewer's local day, not only those starting on it.
+ * One that ends at midnight does not reach the next day.
+ */
 function eventsOn(date: Date) {
-  const key = toDateKey(date);
+  const dayStart = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const dayEnd = addDays(date, 1).getTime();
   return calendarStore.events
-    .filter((event) => eventDateKey(event) === key)
+    .filter((event) => {
+      const start = new Date(event.starts_at).getTime();
+      return start < dayEnd && (start >= dayStart || new Date(event.ends_at).getTime() > dayStart);
+    })
     .sort((a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime());
 }
 
@@ -168,8 +173,8 @@ const agendaEvents = computed(() => {
   const end = addDays(start, 14).getTime();
   return calendarStore.events
     .filter((event) => {
-      const eventTime = new Date(event.starts_at).getTime();
-      return eventTime >= start.getTime() && eventTime <= end;
+      const startsAt = new Date(event.starts_at).getTime();
+      return new Date(event.ends_at).getTime() >= start.getTime() && startsAt <= end;
     })
     .sort((a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime());
 });
@@ -264,10 +269,10 @@ function closeForm() {
 
 function rangeForView() {
   if (viewMode.value === 'month') {
-    const year = referenceDate.value.getFullYear();
-    const month = referenceDate.value.getMonth();
-    const start = new Date(year, month, 1);
-    const end = new Date(year, month + 1, 0, 23, 59, 59, 999);
+    // The whole grid, with the days of the months around it.
+    const start = monthDays.value[0]!.date;
+    const end = new Date(monthDays.value.at(-1)!.date);
+    end.setHours(23, 59, 59, 999);
     return { start, end };
   }
   if (viewMode.value === 'week') {
@@ -294,10 +299,16 @@ function rangeForView() {
 async function refreshEvents() {
   if (!workspaceStore.activeWorkspaceId) return;
   const { start, end } = rangeForView();
-  await calendarStore.fetchEvents(start.toISOString(), end.toISOString());
+  try {
+    await calendarStore.fetchEvents(start.toISOString(), end.toISOString());
+    loadFailed.value = false;
+  } catch {
+    loadFailed.value = true;
+  }
 }
 
 async function submitForm() {
+  if (calendarStore.isMutating) return;
   if (!form.value.title.trim()) {
     toast.error(t('calendar.errors.titleRequired'));
     return;
@@ -353,18 +364,18 @@ async function removeEvent(eventId: string) {
 }
 
 onMounted(() => {
-  refreshEvents().catch(() => undefined);
+  void refreshEvents();
 });
 
 watch([referenceDate, viewMode], () => {
-  refreshEvents().catch(() => undefined);
+  void refreshEvents();
 });
 
 watch(
   () => workspaceStore.activeWorkspaceId,
   () => {
     calendarStore.clear();
-    refreshEvents().catch(() => undefined);
+    void refreshEvents();
   },
 );
 </script>
@@ -403,6 +414,11 @@ watch(
         </div>
       </div>
 
+      <div v-if="loadFailed" class="load-error" role="alert">
+        <span>{{ t('calendar.errors.loadFailed') }}</span>
+        <button class="event-btn" @click="refreshEvents">{{ t('calendar.retry') }}</button>
+      </div>
+
       <template v-if="viewMode === 'month'">
         <div class="calendar-content month-layout">
           <div class="calendar-grid">
@@ -433,7 +449,7 @@ watch(
             </div>
 
             <div v-if="selectedEvents.length === 0" class="agenda-empty">
-              {{ t('calendar.noEvents') }}
+              {{ emptyDayText }}
             </div>
 
             <ul v-else class="agenda-list">
@@ -484,7 +500,7 @@ watch(
                 </div>
               </li>
               <li v-if="eventsOn(day).length === 0" class="empty-day">
-                {{ t('calendar.noEvents') }}
+                {{ emptyDayText }}
               </li>
             </ul>
           </div>
@@ -527,7 +543,7 @@ watch(
               </div>
             </div>
             <div v-if="eventsOn(referenceDate).length === 0" class="agenda-empty">
-              {{ t('calendar.noEvents') }}
+              {{ emptyDayText }}
             </div>
           </div>
         </div>
@@ -565,7 +581,9 @@ watch(
               </div>
             </li>
           </ul>
-          <div v-else class="agenda-empty">{{ t('calendar.noUpcomingEvents') }}</div>
+          <div v-else class="agenda-empty">
+            {{ loadFailed ? '—' : t('calendar.noUpcomingEvents') }}
+          </div>
         </div>
       </template>
 
@@ -607,7 +625,9 @@ watch(
         </div>
         <div class="form-actions">
           <button class="event-btn" @click="closeForm">{{ t('calendar.cancel') }}</button>
-          <button class="create-btn" @click="submitForm">{{ t('calendar.save') }}</button>
+          <button class="create-btn" :disabled="calendarStore.isMutating" @click="submitForm">
+            {{ t('calendar.save') }}
+          </button>
         </div>
       </div>
     </div>
@@ -622,6 +642,15 @@ watch(
   flex-direction: column;
   gap: 14px;
   padding: 0 12px 14px;
+}
+
+.load-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--error);
 }
 
 .calendar-header {
@@ -994,7 +1023,8 @@ watch(
   gap: 8px;
 }
 
-@media (min-width: 980px) {
+/* By the panel's width, not the screen's: side by side in a narrow one, both are unreadable. */
+@container panel (min-width: 720px) {
   .calendar-content.month-layout {
     grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
   }

@@ -7,9 +7,6 @@ import type { RendererType } from '@/stores/avatar';
 import { useAvatarStore, type AvatarState } from '@/stores/avatar';
 import { useBlobXyzStore } from '@/stores/avatar.blob-xyz';
 import { useBlackHoleStore } from '@/stores/avatar.black-hole';
-import { useEyeIrisStore } from '@/stores/avatar.eye-iris';
-import { useJarvisStore } from '@/stores/avatar.jarvis';
-import { useElevenStore } from '@/stores/avatar.eleven';
 import BasePanel from '@/components/ui/BasePanel.vue';
 import PanelSection from '@/components/ui/PanelSection.vue';
 import { panelIcons } from '@/constants/panel-icons';
@@ -20,19 +17,12 @@ import JarvisSettings from './JarvisSettings.vue';
 import ElevenSettings from './ElevenSettings.vue';
 import ParticlesFaceSettings from './ParticlesFaceSettings.vue';
 
-// Sync composables
-import { useBlobXyzSync } from '@/composables/avatar/sync/useBlobXyzSync';
-import { useBlackHoleSync } from '@/composables/avatar/sync/useBlackHoleSync';
-import { useEyeIrisSync } from '@/composables/avatar/sync/useEyeIrisSync';
-import { useJarvisSync } from '@/composables/avatar/sync/useJarvisSync';
-import { useElevenSync } from '@/composables/avatar/sync/useElevenSync';
-import { useParticlesFaceSync } from '@/composables/avatar/sync/useParticlesFaceSync';
 import { randomizeAvatarPanel } from '@/composables/avatar/randomizeAvatarPanel';
 import { useWorkspaceStore } from '@/stores/workspace';
 import { useKwamiConfigSync } from '@/composables/useKwamiConfigSync';
 import type { KwamiConfig } from '@/composables/useKwamiConfigSync';
 
-const { kwami, rendererType: kwamiRendererType, switchRenderer } = useKwami();
+const { kwami } = useKwami();
 const { t } = useI18n();
 const workspaceStore = useWorkspaceStore();
 const { getConfig } = useKwamiConfigSync();
@@ -40,9 +30,6 @@ const panelIcon = panelIcons.avatar ?? 'ph:ghost-duotone';
 const avatarStore = useAvatarStore();
 const blobStore = useBlobXyzStore();
 const blackHoleStore = useBlackHoleStore();
-const eyeIrisStore = useEyeIrisStore();
-const jarvisStore = useJarvisStore();
-const elevenStore = useElevenStore();
 
 // Use store state
 const {
@@ -61,62 +48,6 @@ const {
 function getBlob() {
   return kwami.value?.avatar.getBlob();
 }
-function getBlackHole() {
-  return kwami.value?.avatar.getBlackHole() ?? undefined;
-}
-function getEyeIris() {
-  return kwami.value?.avatar.getEyeIris() ?? undefined;
-}
-function getParticlesFace() {
-  return kwami.value?.avatar.getParticlesFace() ?? undefined;
-}
-function getJarvis() {
-  return kwami.value?.avatar.getJarvis() ?? undefined;
-}
-function getEleven() {
-  return kwami.value?.avatar.getEleven() ?? undefined;
-}
-
-// =====================================================
-// SYNC COMPOSABLES
-// =====================================================
-
-// App.vue owns the always-on watcher set so the renderer stays in sync while
-// this panel is closed (agent tools mutate these stores too). The panel only
-// needs the imperative helpers, so it opts out to avoid double-firing them.
-const { syncFromKwami: syncBlobFromKwami, applyToKwami: applyBlobToKwami } = useBlobXyzSync({
-  kwami,
-  getBlob,
-  registerWatchers: false,
-});
-
-const { syncFromKwami: syncBlackHoleFromKwami, applyToKwami: applyBlackHoleToKwami } =
-  useBlackHoleSync({
-    kwami,
-    getBlackHole,
-    registerWatchers: false,
-  });
-const { syncFromKwami: syncEyeIrisFromKwami, applyToKwami: applyEyeIrisToKwami } = useEyeIrisSync({
-  kwami,
-  getEyeIris,
-  registerWatchers: false,
-});
-const { syncFromKwami: syncJarvisFromKwami, applyToKwami: applyJarvisToKwami } = useJarvisSync({
-  kwami,
-  getJarvis,
-  registerWatchers: false,
-});
-const { syncFromKwami: syncElevenFromKwami, applyToKwami: applyElevenToKwami } = useElevenSync({
-  kwami,
-  getEleven,
-  registerWatchers: false,
-});
-const { syncFromKwami: syncParticlesFromKwami, applyToKwami: applyParticlesToKwami } =
-  useParticlesFaceSync({
-    kwami,
-    getParticlesFace,
-    registerWatchers: false,
-  });
 
 // =====================================================
 // COMPUTED
@@ -143,135 +74,24 @@ const currentPresets = computed(() => {
 });
 
 // =====================================================
-// SYNC FUNCTIONS
-// =====================================================
-
-function syncFromKwami() {
-  if (!kwami.value) return;
-
-  syncBlobFromKwami();
-  syncBlackHoleFromKwami();
-  syncEyeIrisFromKwami();
-  syncJarvisFromKwami();
-  syncElevenFromKwami();
-  syncParticlesFromKwami();
-
-  avatarStore.setRendererType(kwamiRendererType.value as RendererType);
-}
-
-/** Apply the current store state to the kwami instance for the specified renderer */
-function applyCurrentRendererToKwami(type: string) {
-  switch (type) {
-    case 'blob-xyz':
-      applyBlobToKwami();
-      break;
-    case 'black-hole':
-      applyBlackHoleToKwami();
-      break;
-    case 'eye-iris':
-      applyEyeIrisToKwami();
-      break;
-    case 'jarvis':
-      applyJarvisToKwami();
-      break;
-    case 'eleven':
-      applyElevenToKwami();
-      break;
-    case 'particles-face':
-      applyParticlesToKwami();
-      break;
-  }
-}
-
-// =====================================================
-// RENDERER TYPE WATCHER
-// =====================================================
-
-watch(rendererType, (type) => {
-  if (kwamiRendererType.value !== type) {
-    switchRenderer(type);
-  }
-});
-
-// =====================================================
 // PERSISTENCE WATCHERS
 // =====================================================
 
-// Watch all individual stores for changes and save to localStorage
+// Every renderer's settings, saved to localStorage as they change
 watch(
-  () => [
-    blobStore.skin,
-    blobStore.shape,
-    blobStore.animation,
-    blobStore.clickEvents,
-    blobStore.cursorTouch,
-    blobStore.audio,
-  ],
+  () => avatarStore.getSnapshot(),
   () => avatarStore.saveSettings(),
   { deep: true },
 );
-
-watch(
-  () => [
-    blackHoleStore.colorScheme,
-    blackHoleStore.core,
-    blackHoleStore.disk,
-    blackHoleStore.colors,
-    blackHoleStore.stars,
-    blackHoleStore.animation,
-    blackHoleStore.orientation,
-    blackHoleStore.effects,
-    blackHoleStore.audio,
-    blackHoleStore.clickEvents,
-    blackHoleStore.cursorTouch,
-    blackHoleStore.scale,
-    blackHoleStore.cameraZoom,
-  ],
-  () => avatarStore.saveSettings(),
-  { deep: true },
-);
-
-watch(
-  () => eyeIrisStore.state,
-  () => avatarStore.saveSettings(),
-  { deep: true },
-);
-
-watch(
-  () => jarvisStore.state,
-  () => avatarStore.saveSettings(),
-  { deep: true },
-);
-
-watch(
-  () => elevenStore.state,
-  () => avatarStore.saveSettings(),
-  { deep: true },
-);
-
-// Save renderer type changes
-watch(rendererType, () => avatarStore.saveSettings());
 
 // =====================================================
 // ACTIONS
 // =====================================================
 
+// These only write the stores; App.vue keeps the avatar on screen in step with them.
+
 function handleSwitchRenderer(type: RendererType) {
   avatarStore.setRendererType(type);
-  switchRenderer(type);
-  applyCurrentRendererToKwami(type);
-}
-
-function handleRandomize() {
-  randomizeAvatarPanel({
-    applyBlob: applyBlobToKwami,
-    applyBlackHole: applyBlackHoleToKwami,
-    applyParticles: applyParticlesToKwami,
-    applyEyeIris: applyEyeIrisToKwami,
-    applyJarvis: applyJarvisToKwami,
-    applyEleven: applyElevenToKwami,
-  });
-  window.dispatchEvent(new CustomEvent('kwami:randomized'));
 }
 
 function handleReset() {
@@ -287,42 +107,8 @@ function handleReset() {
     blackHoleStore.resetAll();
   }
 
-  if (kwamiRendererType.value !== rendererType.value) {
-    switchRenderer(rendererType.value);
-  }
-  applyCurrentRendererToKwami(rendererType.value);
-
   workspaceStore.updateActiveConfigLocal(JSON.parse(JSON.stringify(getConfig())) as KwamiConfig);
   avatarStore.saveSettings();
-}
-
-function handleApplyPreset(presetId: string) {
-  const success = avatarStore.applyPreset(presetId);
-  if (success) {
-    // Switch renderer if needed
-    if (kwamiRendererType.value !== rendererType.value) {
-      switchRenderer(rendererType.value);
-    }
-
-    // Apply preset to kwami instance using sync composables
-    switch (rendererType.value) {
-      case 'blob-xyz':
-        applyBlobToKwami();
-        break;
-      case 'black-hole':
-        applyBlackHoleToKwami();
-        break;
-      case 'eye-iris':
-        applyEyeIrisToKwami();
-        break;
-      case 'jarvis':
-        applyJarvisToKwami();
-        break;
-      case 'eleven':
-        applyElevenToKwami();
-        break;
-    }
-  }
 }
 
 // =====================================================
@@ -331,18 +117,6 @@ function handleApplyPreset(presetId: string) {
 
 function onStateChanged(e: Event) {
   avatarStore.setActiveState((e as CustomEvent).detail as AvatarState);
-}
-function onRandomized() {
-  // After randomize, sync the new state from kwami to store
-  syncFromKwami();
-  avatarStore.saveSettings();
-}
-function onRendererChanged() {
-  // When renderer changes externally (e.g., via interaction or API),
-  // apply the persisted store state to kwami
-  // The handleSwitchRenderer already applies immediately for UI-triggered switches,
-  // but this catches other renderer change sources
-  applyCurrentRendererToKwami(rendererType.value);
 }
 
 // =====================================================
@@ -363,33 +137,25 @@ function normalizeAngle(degrees: number): number {
   return normalized;
 }
 
+/**
+ * The way the user turned the blob, the one thing the canvas knows and the store does not.
+ *
+ * Everything else goes from the store to the renderer only. Reading it back saved what the
+ * renderer had made of it: a scale capped to this screen, a preset name it was never told.
+ */
+function readBlobRotation() {
+  const mesh = getBlob()?.getMesh();
+  if (!mesh) return;
+  for (const axis of ['x', 'y', 'z'] as const) {
+    blobStore.shape.position[axis] = Math.round(normalizeAngle(radToDeg(mesh.rotation[axis])));
+  }
+}
+
 // For blob-xyz: sync from mesh rotation (blob has its own drag handlers)
 function syncRotationFromMesh() {
-  if (!kwami.value || !isDragging.value) return;
-
-  try {
-    if (rendererType.value === 'blob-xyz') {
-      const blob = getBlob();
-      if (blob) {
-        const mesh = blob.getMesh();
-        if (mesh) {
-          const x = normalizeAngle(radToDeg(mesh.rotation.x));
-          const y = normalizeAngle(radToDeg(mesh.rotation.y));
-          const z = normalizeAngle(radToDeg(mesh.rotation.z));
-          blobStore.shape.position.x = Math.round(x);
-          blobStore.shape.position.y = Math.round(y);
-          blobStore.shape.position.z = Math.round(z);
-        }
-      }
-    }
-    // For other renderers: orientation is updated via onCanvasMouseMove
-  } catch {
-    // Silently handle errors
-  }
-
-  if (isDragging.value) {
-    dragAnimationFrame = requestAnimationFrame(syncRotationFromMesh);
-  }
+  if (!isDragging.value) return;
+  readBlobRotation();
+  dragAnimationFrame = requestAnimationFrame(syncRotationFromMesh);
 }
 
 // Handle drag for non-blob renderers (they don't have built-in drag handlers)
@@ -441,21 +207,10 @@ function onCanvasMouseLeave() {
 // =====================================================
 
 onMounted(() => {
-  // Always sync from Kwami first so the store has the current on-screen state (e.g. rotation
-  // from user dragging the blob while another panel was open). Otherwise applying store → Kwami
-  // would overwrite the mesh with stale store values and reset the rotation.
-  syncFromKwami();
-
-  if (avatarStore.isInitialized) {
-    if (kwamiRendererType.value !== rendererType.value) {
-      switchRenderer(rendererType.value);
-    }
-    applyCurrentRendererToKwami(rendererType.value);
-  }
+  // The blob may have been dragged while this panel was closed.
+  readBlobRotation();
 
   window.addEventListener('kwami:stateChanged', onStateChanged);
-  window.addEventListener('kwami:randomized', onRandomized);
-  window.addEventListener('kwami:rendererChanged', onRendererChanged);
 
   // Add drag rotation sync listeners
   const canvas = document.getElementById('kwami-canvas');
@@ -470,8 +225,6 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('kwami:stateChanged', onStateChanged);
-  window.removeEventListener('kwami:randomized', onRandomized);
-  window.removeEventListener('kwami:rendererChanged', onRendererChanged);
 
   // Remove drag rotation sync listeners
   const canvas = document.getElementById('kwami-canvas');
@@ -591,7 +344,7 @@ onUnmounted(() => {
           v-for="preset in currentPresets"
           :key="preset.id"
           class="preset-btn"
-          @click="handleApplyPreset(preset.id)"
+          @click="avatarStore.applyPreset(preset.id)"
           :title="preset.name"
         >
           <iconify-icon :icon="preset.icon" class="preset-icon"></iconify-icon>
@@ -601,7 +354,7 @@ onUnmounted(() => {
       <div class="preset-actions">
         <button
           class="action-btn randomize"
-          @click="handleRandomize"
+          @click="randomizeAvatarPanel"
           :title="t('avatar.randomizeAllTitle')"
         >
           <iconify-icon icon="ph:dice-five-duotone"></iconify-icon>

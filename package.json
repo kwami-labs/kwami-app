@@ -33,11 +33,11 @@
     "@tauri-apps/plugin-deep-link": "^2.6.2",
     "@tauri-apps/plugin-opener": "^2.7.2",
     "iconify-icon": "^3.0.2",
-    "kwami": "file:vendor/kwami-2.4.0.tgz",
+    "kwami": "file:vendor/kwami-2.5.0-dev.1.tgz",
     "pinia": "^4.0.3",
     "three": "^0.186.0",
     "vue": "^3.5.30",
-    "vue-i18n": "^11.4.16",
+    "vue-i18n": "^11.4.22",
     "vue-toastification": "2.0.0-rc.5"
   },
   "devDependencies": {

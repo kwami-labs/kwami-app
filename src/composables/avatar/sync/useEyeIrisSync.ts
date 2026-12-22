@@ -1,29 +1,15 @@
-import { watch as vueWatch, type Ref } from 'vue';
+import { watch, type Ref } from 'vue';
 import type { EyeIrisHandle } from './rendererTypes';
 import { useEyeIrisStore } from '@/stores/avatar.eye-iris';
 
 type KwamiInstance = ReturnType<typeof import('@/composables/useKwami').useKwami>['kwami']['value'];
 
 export interface UseEyeIrisSyncOptions {
-  /**
-   * Register the reactive store -> renderer watchers. Defaults to true.
-   *
-   * Pass false when the caller only needs syncFromKwami/applyToKwami; App.vue
-   * already owns the always-on watcher set, and AvatarPanel instantiating them
-   * again doubled every setter call while the panel was open.
-   */
-  registerWatchers?: boolean;
   kwami: Ref<KwamiInstance>;
   getEyeIris: () => EyeIrisHandle | undefined;
 }
 
 export function useEyeIrisSync(options: UseEyeIrisSyncOptions) {
-  const { registerWatchers = true } = options;
-  // A no-op stand-in keeps the ~25 watch() call sites below unchanged.
-  const watch: typeof vueWatch = registerWatchers
-    ? vueWatch
-    : ((() => () => {}) as unknown as typeof vueWatch);
-
   const { getEyeIris } = options;
   const eyeIrisStore = useEyeIrisStore();
 
@@ -128,11 +114,6 @@ export function useEyeIrisSync(options: UseEyeIrisSyncOptions) {
     (v) => getEyeIris()?.setFollowPupilMotionStrength(v),
   );
   watch(
-    () => eyeIrisStore.state.scale,
-    (v) => getEyeIris()?.setScale(v),
-  );
-
-  watch(
     () => eyeIrisStore.state.color,
     (v) => getEyeIris()?.setColors(v),
     { deep: true },
@@ -151,12 +132,6 @@ export function useEyeIrisSync(options: UseEyeIrisSyncOptions) {
     },
     { deep: true },
   );
-
-  function syncFromKwami(): void {
-    const renderer = getEyeIris();
-    if (!renderer) return;
-    eyeIrisStore.syncFromKwami(renderer);
-  }
 
   function applyToKwami(): void {
     const renderer = getEyeIris();
@@ -188,7 +163,7 @@ export function useEyeIrisSync(options: UseEyeIrisSyncOptions) {
     renderer.setFollowSensitivity(state.follow.sensitivity);
     renderer.setFollowPupilMotion(state.follow.pupilMotion);
     renderer.setFollowPupilMotionStrength(state.follow.pupilMotionStrength);
-    renderer.setScale(state.scale);
+    // Not the scale: App.vue frames the avatar, which caps it to the screen.
     renderer.setAudioEnabled(state.audio.enabled);
     renderer.setAudioReactivity(state.audio.reactivity);
     renderer.setPupilResponse(state.audio.pupilResponse);
@@ -196,5 +171,5 @@ export function useEyeIrisSync(options: UseEyeIrisSyncOptions) {
     renderer.setAudioSmoothing(state.audio.smoothing);
   }
 
-  return { syncFromKwami, applyToKwami };
+  return { applyToKwami };
 }

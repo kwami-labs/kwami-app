@@ -556,6 +556,7 @@ export const pt = {
     entityName: 'Nome da entidade...',
     summaryPlaceholder: 'Resumo...',
     addLabel: '+ Adicionar etiqueta',
+    removeLabel: 'Remover a etiqueta {label}',
     loadingEntities: 'A carregar entidades... {loaded} / {total}',
     conversationHistory: 'Histórico de conversas',
     noConversationHistory: 'Sem histórico de conversas',

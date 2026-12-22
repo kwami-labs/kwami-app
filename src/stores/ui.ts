@@ -1,4 +1,4 @@
-import { defineStore, storeToRefs } from 'pinia';
+import { defineStore } from 'pinia';
 import {
   emptyArrangement,
   normalizeArrangement,
@@ -340,19 +340,6 @@ export const useUIStore = defineStore('ui', () => {
   watch([activePanel, isPanelOpen], () => {
     saveSettings();
   });
-
-  // Watch for compact mode changes and disable allowCustomResize when compact mode is activated
-  const { compactMode } = storeToRefs(useThemeStore());
-  watch(
-    compactMode,
-    (isCompact) => {
-      if (isCompact) {
-        allowCustomResize.value = false;
-        saveSettings();
-      }
-    },
-    { immediate: true },
-  );
 
   return {
     activePanel,

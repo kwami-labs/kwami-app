@@ -11,7 +11,11 @@ import { mount } from '@vue/test-utils';
 import SoundtrackPill from '@/components/auth/SoundtrackPill.vue';
 import { useWelcomeBackground } from '@/composables/useWelcomeBackground';
 import { useWelcomeSoundtrack } from '@/composables/useSoundtrack';
-import { RANDOMIZE_INTERVALS_MS, useWelcomeRandomizer } from '@/composables/useWelcomeRandomizer';
+import {
+  DEFAULT_INTERVAL_MS,
+  RANDOMIZE_INTERVALS_MS,
+  useWelcomeRandomizer,
+} from '@/composables/useWelcomeRandomizer';
 import type { Track } from '@/lib/soundtrack';
 
 // The pill also drives the crate; that half has its own tests.
@@ -55,7 +59,7 @@ function mountPill() {
 
 beforeEach(() => {
   // Module state: put it back on the default between tests.
-  useWelcomeRandomizer().intervalMs.value = RANDOMIZE_INTERVALS_MS[0];
+  useWelcomeRandomizer().intervalMs.value = DEFAULT_INTERVAL_MS;
   useWelcomeBackground().setVideo(null);
 });
 
@@ -71,20 +75,20 @@ beforeEach(() => {
  */
 afterEach(() => {
   while (mounted.length) mounted.pop()?.unmount();
-  useWelcomeRandomizer().intervalMs.value = RANDOMIZE_INTERVALS_MS[0];
+  useWelcomeRandomizer().intervalMs.value = DEFAULT_INTERVAL_MS;
   useWelcomeBackground().setVideo(null);
   useWelcomeSoundtrack().currentTrack.value = null;
   useWelcomeSoundtrack().isPlaying.value = false;
 });
 
 describe('the randomize rate', () => {
-  it('offers every rate the design calls for', () => {
-    expect(RANDOMIZE_INTERVALS_MS).toEqual([1_000, 2_000, 3_000, 5_000, 10_000, 30_000, 60_000]);
+  it('offers nothing faster than ten seconds', () => {
+    expect(RANDOMIZE_INTERVALS_MS).toEqual([10_000, 30_000, 60_000]);
   });
 
-  it('starts at one second', () => {
-    expect(useWelcomeRandomizer().intervalMs.value).toBe(1_000);
-    expect(rateButton(mountPill()).text()).toBe('1s');
+  it('starts at thirty seconds', () => {
+    expect(useWelcomeRandomizer().intervalMs.value).toBe(30_000);
+    expect(rateButton(mountPill()).text()).toBe('30s');
   });
 
   it('steps through every rate and wraps back to the fastest', async () => {
@@ -96,7 +100,7 @@ describe('the randomize rate', () => {
       seen.push(rateButton(wrapper).text());
     }
 
-    expect(seen).toEqual(['1s', '2s', '3s', '5s', '10s', '30s', '60s', '1s']);
+    expect(seen).toEqual(['30s', '60s', '10s', '30s']);
   });
 
   it('shows the blob and the button one value, not a copy each', async () => {
@@ -106,8 +110,8 @@ describe('the randomize rate', () => {
 
     await rateButton(wrapper).trigger('click');
 
-    expect(elsewhere.intervalMs.value).toBe(2_000);
-    expect(elsewhere.intervalSeconds.value).toBe(2);
+    expect(elsewhere.intervalMs.value).toBe(60_000);
+    expect(elsewhere.intervalSeconds.value).toBe(60);
   });
 
   it('sits after the track, not where a player would put elapsed time', () => {
@@ -125,9 +129,9 @@ describe('the randomize rate', () => {
   it('names the current rate for screen readers', async () => {
     const wrapper = mountPill();
 
-    expect(rateButton(wrapper).attributes('aria-label')).toContain('1s');
+    expect(rateButton(wrapper).attributes('aria-label')).toContain('30s');
     await rateButton(wrapper).trigger('click');
-    expect(rateButton(wrapper).attributes('aria-label')).toContain('2s');
+    expect(rateButton(wrapper).attributes('aria-label')).toContain('60s');
   });
 
   it('recovers from a rate that is not one of the offered ones', () => {
@@ -136,7 +140,7 @@ describe('the randomize rate', () => {
 
     cycleInterval();
 
-    expect(intervalMs.value).toBe(1_000);
+    expect(intervalMs.value).toBe(10_000);
   });
 });
 
@@ -160,7 +164,7 @@ describe('the play button', () => {
     expect(bg.videoId.value).toBe(bg.presets[0]!.id);
   });
 
-  it('does not roll a stock clip when the record has a youtube video', async () => {
+  it('rolls a stock clip for a record that has a youtube video too', async () => {
     useWelcomeSoundtrack().currentTrack.value = {
       title: 'Road To Zion',
       youtube: 'https://www.youtube.com/watch?v=Jq2IfkMr_x0',
@@ -169,6 +173,6 @@ describe('the play button', () => {
 
     await wrapper.get('.pill-btn--main').trigger('click');
 
-    expect(useWelcomeBackground().video.value).toBeNull();
+    expect(useWelcomeBackground().video.value).not.toBeNull();
   });
 });

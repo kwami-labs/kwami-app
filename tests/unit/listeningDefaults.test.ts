@@ -19,8 +19,8 @@ describe('listening defaults', () => {
     expect(e.turnDetection).toMatchObject({
       enabled: true,
       mode: 'model',
-      minEndpointingDelay: 0.8,
-      maxEndpointingDelay: 4,
+      minEndpointingDelay: 0.5,
+      maxEndpointingDelay: 2.5,
     });
     expect(e.interruptions).toMatchObject({ enabled: true, minDuration: 0.4, minWords: 0 });
     expect(e.noiseCancellation).toMatchObject({ enabled: true, mode: 'bvc' });
@@ -53,18 +53,27 @@ describe('listening defaults', () => {
     expect(store.enhancementsState.turnDetection.mode).toBe('stt');
   });
 
-  it('raises the waits saved before they cut people off, once', () => {
+  it('moves saved waits to the defaults that replaced them, once', () => {
     const store = useVoiceStore();
-    const saved = { turnDetection: { minEndpointingDelay: 0.5, maxEndpointingDelay: 3 } };
-    store.applySnapshot({ enhancementsState: saved });
-    expect(store.enhancementsState.turnDetection.minEndpointingDelay).toBe(0.8);
-    expect(store.enhancementsState.turnDetection.maxEndpointingDelay).toBe(4);
-    const version = (store.getSnapshot().enhancementsState as { listeningVersion: number })
-      .listeningVersion;
-    store.applySnapshot({
-      enhancementsState: { ...saved, listeningVersion: version },
-    });
-    expect(store.enhancementsState.turnDetection.minEndpointingDelay).toBe(0.5);
+    const load = (min: number, max: number, listeningVersion?: number) => {
+      store.applySnapshot({
+        enhancementsState: {
+          turnDetection: { minEndpointingDelay: min, maxEndpointingDelay: max },
+          listeningVersion,
+        },
+      });
+      const turn = store.enhancementsState.turnDetection;
+      return [turn.minEndpointingDelay, turn.maxEndpointingDelay];
+    };
+    // The last defaults come down; the ones before, which cut people off, go up.
+    expect(load(0.8, 4, 2)).toEqual([0.5, 2.5]);
+    expect(load(0.4, 2)).toEqual([0.5, 2.5]);
+    // What the user chose stays.
+    expect(load(0.3, 3, 2)).toEqual([0.3, 3]);
+    const { listeningVersion } = store.getSnapshot().enhancementsState as {
+      listeningVersion: number;
+    };
+    expect(load(0.8, 4, listeningVersion)).toEqual([0.8, 4]);
   });
 
   it('keeps the vocabulary with the saved settings', () => {

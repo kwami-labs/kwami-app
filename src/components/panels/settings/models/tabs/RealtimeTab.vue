@@ -8,23 +8,22 @@ import type { RealtimeProvider } from 'kwami';
 import PanelSection from '@/components/ui/PanelSection.vue';
 import { realtimeSpeaksText } from '@/lib/voiceEngines';
 import { modelVoiceKey } from '@/lib/voiceChoice';
+import { voiceKeyName, voiceProviderHasKey } from '@/lib/brain';
+import { pushPipeline } from '@/lib/agentConfigUpdate';
+import { useKwami } from '@/composables/useKwami';
 import ModelVoicePicker from '../ModelVoicePicker.vue';
+import CatalogEmpty from '../CatalogEmpty.vue';
 
-const { fetchRealtimeModels, realtimeModels, isLoading } = useModelsApi();
+const { fetchRealtimeModels, realtimeModels, realtimeError, isLoading } = useModelsApi();
 const { t } = useI18n();
 const voiceStore = useVoiceStore();
 const { realtime, modelsUI, brainStatus, pipelineMode } = storeToRefs(voiceStore);
 
-/** Key env var per realtime provider on the agent, for the "no key" hint. */
-const VOICE_KEY: Record<string, string> = {
-  google: 'GOOGLE_API_KEY',
-  openai: 'OPENAI_API_KEY',
-  aws: 'AWS_ACCESS_KEY_ID',
-};
+const { kwami, isConnected } = useKwami();
 
 /** False only when the agent has reported the key missing; unknown is allowed. */
 function providerHasKey(provider: string): boolean {
-  return brainStatus.value?.voiceProviders?.[provider] !== false;
+  return voiceProviderHasKey(brainStatus.value, 'realtime', provider);
 }
 
 /** Answers in text, so a TTS can speak for it (Live + TTS). */
@@ -38,12 +37,6 @@ function audioOnlyBlocked(model: string, provider: string): boolean {
 }
 
 // Persisted UI state via store
-const videoEnabled = computed({
-  get: () => modelsUI.value.realtimeVideoEnabled,
-  set: (v) => {
-    modelsUI.value.realtimeVideoEnabled = v;
-  },
-});
 const expandedProvider = computed({
   get: () => modelsUI.value.realtimeExpandedProvider,
   set: (v) => {
@@ -86,7 +79,6 @@ function getProviderIcon(provider: string): string {
   const icons: Record<string, string> = {
     openai: 'simple-icons:openai',
     google: 'simple-icons:googlegemini',
-    aws: 'simple-icons:amazonaws',
   };
   return icons[provider.toLowerCase()] || 'ph:video-camera-duotone';
 }
@@ -113,34 +105,24 @@ function selectModel(modelId: string, provider: string) {
         ? {}
         : { voice: provider === 'google' ? 'Charon' : 'alloy' }),
   });
+  pushPipeline(kwami.value, isConnected.value, voiceStore);
   expandSelectedProvider();
 }
 
 // Known model metadata (since realtime models don't have enriched data yet)
 const modelInfo: Record<string, { name: string; features: string[]; video: boolean }> = {
-  'gpt-4o-realtime-preview': {
-    name: 'GPT-4o Realtime',
+  'gpt-realtime-2.1': {
+    name: 'GPT Realtime 2.1',
     features: ['audio', 'function_calling'],
     video: true,
   },
-  'gpt-4o-mini-realtime-preview': {
-    name: 'GPT-4o Mini Realtime',
+  'gpt-realtime-2.1-mini': {
+    name: 'GPT Realtime 2.1 Mini',
     features: ['audio', 'function_calling'],
-    video: false,
+    video: true,
   },
-  'gpt-realtime': { name: 'GPT Realtime', features: ['audio', 'function_calling'], video: true },
   'gpt-realtime-1.5': {
     name: 'GPT Realtime 1.5',
-    features: ['audio', 'function_calling'],
-    video: true,
-  },
-  'gpt-realtime-2': {
-    name: 'GPT Realtime 2',
-    features: ['audio', 'function_calling'],
-    video: true,
-  },
-  'gpt-realtime-2025-08-28': {
-    name: 'GPT Realtime (2025-08-28)',
     features: ['audio', 'function_calling'],
     video: true,
   },
@@ -155,7 +137,7 @@ const modelInfo: Record<string, { name: string; features: string[]; video: boole
     video: true,
   },
   'gemini-3.8-live-extended-thinking': {
-    name: 'Gemini 3.8 Live (razonamiento)',
+    name: 'Gemini 3.8 Live (Extended Thinking)',
     features: ['audio', 'function_calling'],
     video: true,
   },
@@ -164,18 +146,11 @@ const modelInfo: Record<string, { name: string; features: string[]; video: boole
     features: ['audio', 'function_calling'],
     video: true,
   },
-  'gemini-2.0-flash-exp': {
-    name: 'Gemini 2.0 Flash',
-    features: ['audio', 'function_calling'],
-    video: true,
-  },
   'gemini-live-2.5-flash-native-audio': {
     name: 'Gemini Live 2.5 (Vertex)',
     features: ['audio', 'native_audio'],
     video: true,
   },
-  'amazon.nova-sonic-v1:0': { name: 'Nova Sonic', features: ['audio'], video: false },
-  'amazon.nova-2-sonic-v1:0': { name: 'Nova 2 Sonic', features: ['audio'], video: false },
 };
 
 function getModelInfo(modelId: string) {
@@ -215,7 +190,7 @@ function getModelInfo(modelId: string) {
         <div class="models-list">
           <p v-if="!providerHasKey(String(provider))" class="no-key">
             <iconify-icon icon="ph:key-duotone"></iconify-icon>
-            {{ t('brainPanel.noKeyHint', { key: VOICE_KEY[String(provider)] ?? 'API key' }) }}
+            {{ t('brainPanel.noKeyHint', { key: voiceKeyName('realtime', String(provider)) }) }}
           </p>
           <button
             v-for="model in models"
@@ -290,44 +265,15 @@ function getModelInfo(modelId: string) {
           </button>
         </div>
       </PanelSection>
-
-      <!-- Video Settings -->
-      <PanelSection
-        :title="t('modelTabs.realtimeVideoInput')"
-        icon="ph:video-camera-duotone"
-        collapsible
-        defaultCollapsed
-      >
-        <div class="video-settings">
-          <label class="toggle-row">
-            <span>{{ t('modelTabs.enableVideo') }}</span>
-            <button
-              class="toggle-btn"
-              :class="{ active: videoEnabled }"
-              @click="videoEnabled = !videoEnabled"
-            >
-              <span class="toggle-track">
-                <span class="toggle-thumb"></span>
-              </span>
-            </button>
-          </label>
-          <p class="setting-hint">{{ t('modelTabs.videoHint') }}</p>
-
-          <div v-if="videoEnabled" class="video-options">
-            <p class="coming-soon">
-              <iconify-icon icon="ph:hammer-duotone"></iconify-icon>
-              {{ t('modelTabs.cameraSettingsSoon') }}
-            </p>
-          </div>
-        </div>
-      </PanelSection>
     </template>
 
-    <!-- Empty State -->
-    <div v-if="!isLoading && !hasModels" class="empty-state">
-      <iconify-icon icon="ph:video-camera-slash-duotone"></iconify-icon>
-      <span>{{ t('modelTabs.noRealtimeModels') }}</span>
-    </div>
+    <CatalogEmpty
+      v-if="!isLoading && (realtimeError || !hasModels)"
+      icon="ph:video-camera-slash-duotone"
+      :text="t(realtimeError ? 'modelTabs.loadFailed' : 'modelTabs.noRealtimeModels')"
+      :failed="!!realtimeError"
+      @retry="fetchRealtimeModels"
+    />
   </div>
 </template>
 
@@ -529,93 +475,5 @@ function getModelInfo(modelId: string) {
 .realtime-model-card.selected .selected-indicator {
   opacity: 1;
   transform: scale(1);
-}
-
-.video-settings {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.toggle-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12px;
-  color: var(--text-primary);
-}
-
-.toggle-btn {
-  background: none;
-  border: none;
-  padding: 0;
-  cursor: pointer;
-}
-
-.toggle-track {
-  display: block;
-  width: 36px;
-  height: 20px;
-  background: var(--surface-2);
-  border-radius: var(--radius-lg);
-  position: relative;
-  transition: background var(--duration-fast) var(--ease-in-out);
-}
-
-.toggle-btn.active .toggle-track {
-  background: var(--accent-primary);
-}
-
-.toggle-thumb {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 16px;
-  height: 16px;
-  background: white;
-  border-radius: var(--radius-lg);
-  transition: transform var(--duration-fast) var(--ease-in-out);
-}
-
-.toggle-btn.active .toggle-thumb {
-  transform: translateX(16px);
-}
-
-.setting-hint {
-  font-size: 10px;
-  color: var(--text-muted);
-  margin: 0;
-}
-
-.video-options {
-  padding-top: 8px;
-}
-
-.coming-soon {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 11px;
-  color: var(--text-muted);
-  margin: 0;
-}
-
-.coming-soon iconify-icon {
-  font-size: 14px;
-}
-
-.empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  padding: 40px 20px;
-  color: var(--text-muted);
-  font-size: 13px;
-}
-
-.empty-state iconify-icon {
-  font-size: 32px;
 }
 </style>

@@ -12,6 +12,8 @@ const props = defineProps<{
   modelValue: SiteAccessLevel;
   compact?: boolean;
   showHint?: boolean;
+  /** Whose level it is, for a screen reader: a list has one picker per site. */
+  label?: string;
 }>();
 const emit = defineEmits<{ (e: 'update:modelValue', level: SiteAccessLevel): void }>();
 const { t } = useI18n();
@@ -47,7 +49,12 @@ function onKey(event: KeyboardEvent) {
 
 <template>
   <div class="picker" :class="{ compact }" :style="{ '--sel': color }">
-    <div class="segments" role="radiogroup" :aria-label="t('siteAccess.legend')" @keydown="onKey">
+    <div
+      class="segments"
+      role="radiogroup"
+      :aria-label="label ?? t('siteAccess.legend')"
+      @keydown="onKey"
+    >
       <button
         v-for="level in SITE_ACCESS_LEVELS"
         :key="level"

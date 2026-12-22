@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useToast } from 'vue-toastification';
+import { ApiError } from '@/lib/apiClient';
 import { panelIcons } from '@/constants/panel-icons';
 import {
   SITE_ACCESS_LEVELS,
@@ -50,6 +51,14 @@ const suggestions = computed(() =>
   SITE_SUGGESTIONS.filter((s) => !sites.value.some((r) => r.pattern === s.host)).slice(0, 6),
 );
 
+/** Why a change was not saved. "Try again" is only true when trying again can work. */
+function saveProblem(e: unknown): string {
+  const status = e instanceof ApiError ? e.status : 0;
+  if (status === 409) return t('siteAccess.listFull');
+  if (status === 400) return t('siteAccess.add.invalid');
+  return t('siteAccess.saveFailed');
+}
+
 /** Save a site at a level, and say whether it was new or moved. */
 async function save(address: string, level: SiteAccessLevel): Promise<boolean> {
   try {
@@ -58,8 +67,8 @@ async function save(address: string, level: SiteAccessLevel): Promise<boolean> {
     toast.success(t(key, { host: rule.pattern, level: levelLabel(rule.access) }));
     flash(rule.id);
     return true;
-  } catch {
-    toast.error(t('siteAccess.saveFailed'));
+  } catch (e) {
+    toast.error(saveProblem(e));
     return false;
   }
 }
@@ -108,8 +117,8 @@ async function change(rule: SiteRule, level: SiteAccessLevel) {
   try {
     await access.changeSite(rule, level);
     flash(rule.id);
-  } catch {
-    toast.error(t('siteAccess.saveFailed'));
+  } catch (e) {
+    toast.error(saveProblem(e));
   }
 }
 
@@ -121,8 +130,8 @@ async function remove(rule: SiteRule) {
   confirming.value = null;
   try {
     await access.removeSite(rule);
-  } catch {
-    toast.error(t('siteAccess.saveFailed'));
+  } catch (e) {
+    toast.error(saveProblem(e));
     return;
   }
   // A slip is one tap away from undone: the toast puts the site back as it was.
@@ -143,8 +152,8 @@ async function changeDefault(level: SiteAccessLevel) {
     defaultSaved.value = true;
     clearTimeout(defaultTimer);
     defaultTimer = setTimeout(() => (defaultSaved.value = false), SAVED_MS);
-  } catch {
-    toast.error(t('siteAccess.saveFailed'));
+  } catch (e) {
+    toast.error(saveProblem(e));
   }
 }
 
@@ -159,8 +168,8 @@ async function answer(rule: SiteRule, approve: boolean) {
     const key = approve ? 'siteAccess.requests.approved' : 'siteAccess.requests.denied';
     toast.info(t(key, { host: rule.pattern }));
     if (approve) flash(sites.value.find((s) => s.pattern === rule.pattern)?.id ?? rule.id);
-  } catch {
-    toast.error(t('siteAccess.saveFailed'));
+  } catch (e) {
+    toast.error(saveProblem(e));
   } finally {
     answering.value = null;
   }
@@ -305,6 +314,7 @@ onUnmounted(() => {
             <p v-if="req.reason" class="reason">“{{ req.reason }}”</p>
             <AccessLevelPicker
               compact
+              :label="req.pattern"
               :model-value="answerLevels[req.id] ?? req.access"
               @update:model-value="answerLevels[req.id] = $event"
             />
@@ -415,7 +425,12 @@ onUnmounted(() => {
         <PanelSection :title="t('siteAccess.list.title')" icon="ph:list-checks-duotone">
           <div v-if="sites.length > 4" class="search">
             <iconify-icon icon="ph:magnifying-glass"></iconify-icon>
-            <input v-model="filter" type="search" :placeholder="t('siteAccess.list.search')" />
+            <input
+              v-model="filter"
+              type="search"
+              :placeholder="t('siteAccess.list.search')"
+              :aria-label="t('siteAccess.list.search')"
+            />
           </div>
           <p v-if="!sites.length" class="empty">{{ t('siteAccess.list.empty') }}</p>
           <p v-else-if="!shown.length" class="empty">{{ t('siteAccess.list.noMatch') }}</p>
@@ -440,6 +455,7 @@ onUnmounted(() => {
                 </div>
                 <AccessLevelPicker
                   compact
+                  :label="rule.pattern"
                   :model-value="rule.access"
                   @update:model-value="change(rule, $event)"
                 />

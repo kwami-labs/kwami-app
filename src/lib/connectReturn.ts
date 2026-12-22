@@ -9,7 +9,7 @@
 import { ref } from 'vue';
 
 export interface ConnectReturn {
-  provider: 'google' | 'openrouter';
+  provider: 'google' | 'openrouter' | 'connector';
   state: string;
   grant: string;
 }
@@ -42,7 +42,8 @@ export function parseConnectFragment(fragment: string): ConnectReturn | null {
   const provider = params.get('connect');
   const state = params.get('state');
   const grant = params.get('grant');
-  if ((provider !== 'google' && provider !== 'openrouter') || !state || !grant) return null;
+  const known = provider === 'google' || provider === 'openrouter' || provider === 'connector';
+  if (!known || !state || !grant) return null;
   return { provider, state, grant };
 }
 

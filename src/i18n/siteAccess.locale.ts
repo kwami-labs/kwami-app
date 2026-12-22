@@ -78,6 +78,7 @@ export const siteAccessEn = {
     },
     legend: 'What each level allows',
     saveFailed: 'Could not save. Try again.',
+    listFull: 'Your list is full. Remove a site to add another.',
     saved: 'Saved',
   },
 };
@@ -156,6 +157,7 @@ export const siteAccessEs: typeof siteAccessEn = {
     },
     legend: 'Qué permite cada nivel',
     saveFailed: 'No se pudo guardar. Prueba otra vez.',
+    listFull: 'Tu lista está llena. Quita un sitio para añadir otro.',
     saved: 'Guardado',
   },
 };
@@ -234,6 +236,7 @@ export const siteAccessFr: typeof siteAccessEn = {
     },
     legend: 'Ce que permet chaque niveau',
     saveFailed: 'Échec de l’enregistrement. Réessayez.',
+    listFull: 'Votre liste est pleine. Retirez un site pour en ajouter un autre.',
     saved: 'Enregistré',
   },
 };
@@ -312,6 +315,7 @@ export const siteAccessIt: typeof siteAccessEn = {
     },
     legend: 'Cosa permette ogni livello',
     saveFailed: 'Salvataggio non riuscito. Riprova.',
+    listFull: 'L’elenco è pieno. Rimuovi un sito per aggiungerne un altro.',
     saved: 'Salvato',
   },
 };

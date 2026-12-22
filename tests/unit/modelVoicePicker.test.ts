@@ -46,15 +46,6 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('which voices fit a model', () => {
-  const openai = ['alloy', 'nova', 'marin', 'cedar', 'ballad', 'verse'].map((id) => v(id));
-
-  it('keeps the newest OpenAI voices off tts-1', () => {
-    const ids = (model: string) => voicesForModel('openai', model, openai).map((x) => x.id);
-    expect(ids('tts-1')).toEqual(['alloy', 'nova']);
-    expect(ids('openai/tts-1-hd')).toEqual(['alloy', 'nova']);
-    expect(ids('gpt-4o-mini-tts')).toHaveLength(6);
-  });
-
   it('splits Deepgram by family, a voice-as-model counting as its family', () => {
     const list = [v('asteria'), v('aura-2-nestor-es')];
     const ids = (model: string) => voicesForModel('deepgram', model, list).map((x) => x.id);
@@ -76,7 +67,12 @@ describe('which voices fit a model', () => {
 
 describe('the characters among the voices', () => {
   it('puts them first, with the suggested one marked', () => {
-    const list = withCharacterVoices('tts', 'openai', [v('alloy'), v('onyx'), v('nova')], false);
+    const list = withCharacterVoices(
+      'realtime',
+      'openai',
+      [v('alloy'), v('cedar'), v('sage')],
+      false,
+    );
     expect(list[0].character).toBe('Jarvis');
     expect(list[0].suggested).toBe(true);
     expect(list.at(-1)!.character).toBeUndefined();
@@ -192,24 +188,27 @@ describe('what a choice changes', () => {
   it('still marks the Deepgram card when the model is one of its voices', () => {
     expect(sameTtsModel('deepgram', 'aura-2-nestor-es', 'deepgram/aura-2')).toBe(true);
     expect(sameTtsModel('deepgram', 'aura-2-nestor-es', 'deepgram/aura-1')).toBe(false);
-    expect(sameTtsModel('openai', 'tts-1', 'openai/tts-1')).toBe(true);
-    expect(sameTtsModel('openai', 'tts-1', 'tts-1-hd')).toBe(false);
+    expect(sameTtsModel('cartesia', 'sonic-3', 'cartesia/sonic-3')).toBe(true);
+    expect(sameTtsModel('cartesia', 'sonic-3', 'sonic-3.5')).toBe(false);
   });
 
   it('gives a model the voice chosen for it before', () => {
-    const remembered = { [modelVoiceKey('tts', 'openai', 'tts-1')]: 'onyx' };
-    const current = { provider: 'cartesia', voice: 'uuid' };
-    expect(voiceAfterModelChange(current, 'openai', 'openai/tts-1', remembered).voice).toBe('onyx');
+    const remembered = { [modelVoiceKey('tts', 'cartesia', 'sonic-3')]: 'uuid' };
+    const current = { provider: 'gemini', voice: 'Charon' };
+    expect(voiceAfterModelChange(current, 'cartesia', 'cartesia/sonic-3', remembered).voice).toBe(
+      'uuid',
+    );
   });
 
   it('keeps the voice on the same provider only if the new model takes it', () => {
-    const current = { provider: 'openai', voice: 'marin' };
-    expect(voiceAfterModelChange(current, 'openai', 'gpt-4o-mini-tts', {}).voice).toBe('marin');
-    expect(voiceAfterModelChange(current, 'openai', 'tts-1', {}).voice).not.toBe('marin');
+    const current = { provider: 'deepgram', voice: 'aura-2-celeste-es' };
+    const after = (model: string) => voiceAfterModelChange(current, 'deepgram', model, {}).voice;
+    expect(after('aura-2')).toBe('aura-2-celeste-es');
+    expect(after('aura-1')).not.toBe('aura-2-celeste-es');
   });
 
   it('never carries a voice to another provider', () => {
-    const current = { provider: 'openai', voice: 'onyx' };
+    const current = { provider: 'gemini', voice: 'Charon' };
     const next = voiceAfterModelChange(current, 'elevenlabs', 'eleven_flash_v2_5', {});
     expect(next.voice).toBe('hJ8c5S51sAyQqz7QaCFy');
     expect(voiceAfterModelChange(current, 'rime', 'arcana', {}).voice).toBe('');
@@ -301,7 +300,7 @@ describe('the picker', () => {
   it('does not filter by language where voices speak them all', async () => {
     catalog([v('a', { language: 'en' })]);
     const { wrapper } = await mounted('tts', (s) => {
-      s.updateTTS({ provider: 'openai', model: 'tts-1', voice: 'a' } as never);
+      s.updateTTS({ provider: 'gemini', model: 'gemini-3.8-flash-tts', voice: 'a' } as never);
       s.updateSTT({ language: 'es' } as never);
     });
     expect(wrapper.text()).toContain('hablan cualquier idioma');

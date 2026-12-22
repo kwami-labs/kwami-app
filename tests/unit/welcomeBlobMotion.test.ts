@@ -12,7 +12,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
-import { RANDOMIZE_INTERVALS_MS, useWelcomeRandomizer } from '@/composables/useWelcomeRandomizer';
+import { useWelcomeRandomizer } from '@/composables/useWelcomeRandomizer';
 
 const BIN_COUNT = 1_024;
 
@@ -98,7 +98,11 @@ vi.mock('kwami', () => ({
 const BIN_HZ = 44_100 / 2_048;
 
 function fill(fromHz: number, toHz: number, level: number, into = new Uint8Array(BIN_COUNT)) {
-  for (let i = Math.round(fromHz / BIN_HZ); i < Math.min(BIN_COUNT, Math.round(toHz / BIN_HZ)); i += 1) {
+  for (
+    let i = Math.round(fromHz / BIN_HZ);
+    i < Math.min(BIN_COUNT, Math.round(toHz / BIN_HZ));
+    i += 1
+  ) {
     into[i] = Math.round(level * 255);
   }
   return into;
@@ -149,7 +153,7 @@ beforeEach(() => {
   liquidPhysics.stretch = 0.6;
   liquidPhysics.velocityX = 0;
   liquidPhysics.velocityY = 0;
-  useWelcomeRandomizer().intervalMs.value = RANDOMIZE_INTERVALS_MS[0];
+  useWelcomeRandomizer().intervalMs.value = 1_000;
 });
 
 afterEach(async () => {
@@ -162,8 +166,8 @@ describe('the welcome blob under music', () => {
   it('does not rotate on its own, through music or randomize ticks', async () => {
     await mountBlob();
 
-    // Twenty seconds of music, which is twenty randomize ticks at the default
-    // rate — the window the old lean used to spend spinning.
+    // Twenty seconds of music, which is twenty randomize ticks at this
+    // file's rate — the window the old lean used to spend spinning.
     const samples = await frames(1_250, (i) => {
       // A kick every 30 frames: half a second, 120bpm.
       spectrum = i % 30 < 4 ? withKick(0.5, 0.95) : bed(0.5);
@@ -206,8 +210,8 @@ describe('the welcome blob under music', () => {
 
     expect(stillest).toBeLessThan(0.01);
     expect(deepest).toBeGreaterThan(0.04);
-    // And bounded: `BOB_DEPTH` is 0.2 against a blob of radius ~3.5.
-    expect(deepest).toBeLessThan(0.22);
+    // And bounded: `BOB_DEPTH` is 0.1 against a blob of radius ~3.5.
+    expect(deepest).toBeLessThan(0.11);
   });
 
   it('does not lean to the music once the drums drop out', async () => {
@@ -232,10 +236,12 @@ describe('the welcome blob under music', () => {
     await frames(10);
 
     const samples = await frames(40, () => {
-      window.dispatchEvent(new MouseEvent('mousemove', {
-        clientX: window.innerWidth,
-        clientY: window.innerHeight / 2,
-      }));
+      window.dispatchEvent(
+        new MouseEvent('mousemove', {
+          clientX: window.innerWidth,
+          clientY: window.innerHeight / 2,
+        }),
+      );
     });
 
     const last = samples[samples.length - 1]!;
@@ -250,20 +256,24 @@ describe('the welcome blob under music', () => {
   it('holds the follow still while a button is down, so a drag is not fought', async () => {
     await mountBlob();
     await frames(40, () => {
-      window.dispatchEvent(new MouseEvent('mousemove', {
-        clientX: window.innerWidth,
-        clientY: window.innerHeight / 2,
-      }));
+      window.dispatchEvent(
+        new MouseEvent('mousemove', {
+          clientX: window.innerWidth,
+          clientY: window.innerHeight / 2,
+        }),
+      );
     });
     const facing = mesh.rotation.y;
     expect(facing).toBeGreaterThan(0.3);
 
     window.dispatchEvent(new MouseEvent('pointerdown', { button: 0 }));
     await frames(40, () => {
-      window.dispatchEvent(new MouseEvent('mousemove', {
-        clientX: 0,
-        clientY: window.innerHeight / 2,
-      }));
+      window.dispatchEvent(
+        new MouseEvent('mousemove', {
+          clientX: 0,
+          clientY: window.innerHeight / 2,
+        }),
+      );
     });
 
     // The pointer crossed the screen. If follow had kept chasing it, yaw
@@ -323,7 +333,7 @@ describe('the reactivity the blob is driven at', () => {
 
     // And bounded by the constants, so no track can drive it to a number the
     // SDK's `min(3, …)` clamp would have to catch.
-    expect(loudest).toBeLessThanOrEqual(0.34 + 0.42 + 2.35);
+    expect(loudest).toBeLessThanOrEqual(0.34 + 0.42 + 1);
   });
 
   it('keeps the rest of the effects the SDK reads, rather than only reactivity', async () => {

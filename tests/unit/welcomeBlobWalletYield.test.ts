@@ -107,10 +107,12 @@ async function movementOver(frames: number) {
   const before = mesh.rotation.y;
   let moved = 0;
   for (let i = 0; i < frames; i += 1) {
-    window.dispatchEvent(new MouseEvent('mousemove', {
-      clientX: 80 + i * 12,
-      clientY: 120,
-    }));
+    window.dispatchEvent(
+      new MouseEvent('mousemove', {
+        clientX: 80 + i * 12,
+        clientY: 120,
+      }),
+    );
     await vi.advanceTimersByTimeAsync(16);
     moved = Math.max(moved, Math.abs(mesh.rotation.y - before));
   }
@@ -144,7 +146,12 @@ describe('the login avatar while a wallet is being asked to sign', () => {
 
     const { holdForWallet } = useWalletApproval();
     let release: (() => void) | null = null;
-    const pending = holdForWallet(() => new Promise<void>((resolve) => { release = resolve; }));
+    const pending = holdForWallet(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+    );
     await nextTick();
 
     expect(blob.stopAnimation).toHaveBeenCalled();
@@ -181,12 +188,17 @@ describe('the login avatar while a wallet is being asked to sign', () => {
     await mountBlob();
     const { holdForWallet } = useWalletApproval();
     let release: (() => void) | null = null;
-    const pending = holdForWallet(() => new Promise<void>((resolve) => { release = resolve; }));
+    const pending = holdForWallet(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+    );
     await nextTick();
 
     avatar.switchRenderer.mockClear();
-    // Several seconds, which is several ticks of the randomize timer.
-    await vi.advanceTimersByTimeAsync(5_000);
+    // Long enough for two ticks of the randomize timer at its default rate.
+    await vi.advanceTimersByTimeAsync(60_000);
 
     expect(avatar.switchRenderer).not.toHaveBeenCalled();
 

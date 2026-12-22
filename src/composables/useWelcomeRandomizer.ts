@@ -9,10 +9,15 @@
 
 import { computed, ref, type ComputedRef, type Ref } from 'vue';
 
-/** The rates the pill cycles through, in milliseconds. */
-export const RANDOMIZE_INTERVALS_MS = [1_000, 2_000, 3_000, 5_000, 10_000, 30_000, 60_000] as const;
+/**
+ * The rates the pill cycles through, in milliseconds.
+ *
+ * Nothing under ten seconds: the screen used to open on one second, and a new
+ * body every second is alarming rather than alive.
+ */
+export const RANDOMIZE_INTERVALS_MS = [10_000, 30_000, 60_000] as const;
 
-const DEFAULT_INTERVAL_MS = RANDOMIZE_INTERVALS_MS[0];
+export const DEFAULT_INTERVAL_MS = 30_000;
 
 const intervalMs = ref<number>(DEFAULT_INTERVAL_MS);
 

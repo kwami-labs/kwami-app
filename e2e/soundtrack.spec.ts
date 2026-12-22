@@ -42,37 +42,8 @@ test.describe('login soundtrack', () => {
       if (r.url().includes('/audio/tour/')) requested.push(r.url());
     });
     await stubTrackFiles(page);
-    // Posterity paints its YouTube watch video. The IFrame API and the
-    // embed would otherwise trip the un-stubbed-host guard. Register the
-    // catch-all first: Playwright prefers the most recently added route.
-    await page.route('https://www.youtube.com/**', (route) =>
-      route.fulfill({ status: 200, contentType: 'text/html', body: '' }),
-    );
-    await page.route('https://www.youtube.com/iframe_api', (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: 'application/javascript',
-        body: `
-          window.YT = { Player: function Player(el, opts) {
-            this.playVideo = function () {};
-            this.pauseVideo = function () {};
-            this.mute = function () {};
-            this.destroy = function () {};
-            var self = this;
-            setTimeout(function () {
-              if (opts && opts.events && opts.events.onReady) opts.events.onReady({ target: self });
-            }, 0);
-          } };
-          if (typeof window.onYouTubeIframeAPIReady === 'function') window.onYouTubeIframeAPIReady();
-        `,
-      }),
-    );
-    await page.route('https://www.youtube-nocookie.com/**', (route) =>
-      route.fulfill({ status: 200, contentType: 'text/html', body: '' }),
-    );
-    await page.route('https://i.ytimg.com/**', (route) =>
-      route.fulfill({ status: 200, contentType: 'image/jpeg', body: '' }),
-    );
+    // Nothing from YouTube is stubbed: the un-stubbed-host guard fails this test
+    // if a record ever paints its own video again.
     await page.route('https://videos.pexels.com/**', (route) =>
       route.fulfill({ status: 200, contentType: 'video/mp4', body: '' }),
     );
@@ -89,24 +60,20 @@ test.describe('login soundtrack', () => {
     await expect(page.locator('.soundtrack-pill .pill-track')).toHaveCount(0);
     expect(requested, 'a track was fetched before play was pressed').toEqual([]);
 
-    // A visitor's first ever press always draws Posterity out of the crate.
+    // A visitor's first ever press always draws the quiet intro record.
     await toggle.click();
-    await expect(page.locator('.soundtrack-pill .pill-title')).toHaveText('Posterity');
-    await expect(page.locator('.soundtrack-pill .pill-artist')).toHaveText('Ludwig Göransson');
-    await expect(page.locator('.video-bg--youtube')).toBeAttached();
-    await expect(page.locator('.soundtrack-pill a')).toHaveAttribute(
-      'href',
-      'https://www.youtube.com/watch?v=ZE5zXLOyEOQ',
-    );
+    await expect(page.locator('.soundtrack-pill .pill-title')).toHaveText('Vastness');
+    await expect(page.locator('.soundtrack-pill .pill-artist')).toHaveText('Andrew Ev');
+    await expect(page.locator('iframe')).toHaveCount(0);
 
     await page.locator('.soundtrack-pill .pill-btn--next').click();
-    await expect(page.locator('.soundtrack-pill .pill-title')).not.toHaveText('Posterity');
+    await expect(page.locator('.soundtrack-pill .pill-title')).not.toHaveText('Vastness');
 
     // The randomize rate sits beside the transport and cycles on click.
     const rate = page.locator('.soundtrack-pill .pill-btn--rate');
-    await expect(rate).toHaveText('1s');
+    await expect(rate).toHaveText('30s');
     await rate.click();
-    await expect(rate).toHaveText('2s');
+    await expect(rate).toHaveText('60s');
 
     /**
      * Regression: `proxyClickToCanvas` forwarded a bubbling click onto the

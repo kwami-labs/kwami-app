@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, useId } from 'vue';
 
 const props = defineProps<{
   modelValue: string | number;
@@ -17,10 +17,13 @@ const props = defineProps<{
   autocomplete?: string;
   inputmode?: 'none' | 'text' | 'tel' | 'url' | 'email' | 'numeric' | 'decimal' | 'search';
   maxlength?: number | string;
+  /** For a field with no visible label. */
+  ariaLabel?: string;
 }>();
 
 const emit = defineEmits(['update:modelValue', 'focus', 'blur']);
 
+const inputId = useId();
 const isFocused = ref(false);
 
 const inputType = computed(() => props.type || 'text');
@@ -37,6 +40,8 @@ function onFocus(e: FocusEvent) {
 
 function onBlur(e: FocusEvent) {
   isFocused.value = false;
+  // Show what was kept: a value brought into its limits while typing left the typed one.
+  (e.target as HTMLInputElement).value = String(props.modelValue ?? '');
   emit('blur', e);
 }
 </script>
@@ -52,14 +57,17 @@ function onBlur(e: FocusEvent) {
       mono,
     }"
   >
-    <label v-if="label" class="label">
+    <label v-if="label" class="label" :for="inputId">
       <iconify-icon v-if="icon" :icon="icon"></iconify-icon>
       {{ label }}
     </label>
 
     <div class="input-wrapper">
       <input
+        :id="inputId"
         :type="inputType"
+        :aria-label="ariaLabel"
+        :aria-invalid="error ? true : undefined"
         :value="modelValue"
         :placeholder="placeholder"
         :disabled="disabled"

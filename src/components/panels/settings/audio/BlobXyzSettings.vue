@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { storeToRefs } from 'pinia';
 import { randomBlobAudio, randomBlobFrequencyBands } from 'kwami';
@@ -12,6 +13,12 @@ import MicrophoneControl from './MicrophoneControl.vue';
 const blobStore = useBlobXyzStore();
 const { audio } = storeToRefs(blobStore);
 const { t } = useI18n();
+
+// The blob takes a speed, the slider says smoothness: the more of one, the less of the other.
+const smoothness = computed({
+  get: () => Number((1 - audio.value.responseSpeed).toFixed(2)),
+  set: (value: number) => (audio.value.responseSpeed = Number((1 - value).toFixed(2))),
+});
 
 function randomizeAudio() {
   Object.assign(audio.value, randomBlobAudio());
@@ -83,7 +90,7 @@ function randomizeFrequencyBands() {
         :min="0"
         :max="1"
         :step="0.05"
-        v-model="audio.responseSpeed"
+        v-model="smoothness"
       />
       <BaseSlider
         :label="t('audioPanel.punch')"

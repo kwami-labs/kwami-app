@@ -319,7 +319,11 @@ watch(
             <div class="edit-labels-wrap">
               <span v-for="(label, li) in editData.labels" :key="li" class="edit-chip">
                 {{ label }}
-                <button class="chip-x" @click="removeLabel(li)">
+                <button
+                  class="chip-x"
+                  :aria-label="t('memory.removeLabel', { label })"
+                  @click="removeLabel(li)"
+                >
                   <iconify-icon icon="ph:x-bold"></iconify-icon>
                 </button>
               </span>
@@ -755,7 +759,10 @@ watch(
   color: inherit;
   cursor: pointer;
   padding: 0;
-  display: flex;
+  display: grid;
+  place-items: center;
+  min-width: 16px;
+  min-height: 16px;
   opacity: 0.7;
 }
 .chip-x:hover {

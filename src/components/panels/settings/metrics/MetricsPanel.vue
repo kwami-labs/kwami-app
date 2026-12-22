@@ -194,10 +194,6 @@ onUnmounted(() => {
             <div class="stat-value">{{ stats.agentTime }}</div>
             <div class="stat-label">{{ t('metrics.agentTime') }}</div>
           </div>
-          <div class="stat-card">
-            <div class="stat-value">{{ stats.userTime }}</div>
-            <div class="stat-label">{{ t('metrics.userTime') }}</div>
-          </div>
         </div>
       </PanelSection>
 

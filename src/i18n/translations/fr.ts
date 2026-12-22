@@ -561,6 +561,7 @@ export const fr = {
     entityName: "Nom de l'entité...",
     summaryPlaceholder: 'Résumé...',
     addLabel: '+ Ajouter une étiquette',
+    removeLabel: 'Retirer l’étiquette {label}',
     loadingEntities: 'Chargement des entités... {loaded} / {total}',
     conversationHistory: 'Historique des conversations',
     noConversationHistory: 'Aucun historique de conversation',

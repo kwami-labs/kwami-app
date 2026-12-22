@@ -559,6 +559,7 @@ export const it = {
     entityName: 'Nome dell’entità...',
     summaryPlaceholder: 'Riepilogo...',
     addLabel: '+ Aggiungi etichetta',
+    removeLabel: 'Rimuovi l’etichetta {label}',
     loadingEntities: 'Caricamento delle entità... {loaded} / {total}',
     conversationHistory: 'Cronologia delle conversazioni',
     noConversationHistory: 'Nessuna cronologia di conversazione',

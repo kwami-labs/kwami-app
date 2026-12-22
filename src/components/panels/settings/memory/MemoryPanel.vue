@@ -6,7 +6,7 @@ import { useToast, TYPE } from 'vue-toastification';
 import { useKwami } from '@/composables/useKwami';
 import { useVoiceStore } from '@/stores/voice';
 import { storeToRefs } from 'pinia';
-import { useMemoryStore } from '@/stores/memory';
+import { useMemoryStore, type MemoryDeletion } from '@/stores/memory';
 import PanelSection from '@/components/ui/PanelSection.vue';
 import BaseButton from '@/components/ui/BaseButton.vue';
 import BaseSelect from '@/components/ui/BaseSelect.vue';
@@ -314,20 +314,24 @@ async function saveNode() {
 
   const oldName = node.name;
   const oldSummary = node.summary;
-  const oldLabels = [...node.labels];
+  const oldLabels = [...(node.labels ?? [])];
   savingNode.value = true;
+
+  // Read before the form closes, which empties it. Only what changed is sent, and an
+  // emptied summary or label list is a change.
+  const summary = editNodeData.value.summary.trim();
+  const labels = [...editNodeData.value.labels];
+  const patch: { name: string; summary?: string; labels?: string[] } = { name: newName };
+  if (summary !== (oldSummary ?? '')) patch.summary = summary;
+  if (labels.join('\n') !== oldLabels.join('\n')) patch.labels = labels;
 
   // Optimistic update
   node.name = newName;
-  node.summary = editNodeData.value.summary.trim() || null;
-  node.labels = [...editNodeData.value.labels];
+  node.summary = summary || null;
+  node.labels = labels;
   cancelEditNode();
 
   try {
-    const patch: { name: string; summary?: string; labels?: string[] } = { name: newName };
-    if (editNodeData.value.summary.trim()) patch.summary = editNodeData.value.summary.trim();
-    if (editNodeData.value.labels.length > 0) patch.labels = editNodeData.value.labels;
-
     await memoryStore.updateNode(uuid, patch);
     toast.success(t('memory.toastEntityUpdated'), { timeout: 2000 });
   } catch (e) {
@@ -383,9 +387,10 @@ async function mergePair(keepUuid: string, removeUuid: string) {
       { timeout: 3000 },
     );
     // Remove the merged pair from the list
-    duplicates.value = duplicates.value.filter(
-      (d) => !(d.keep.uuid === keepUuid && d.remove.uuid === removeUuid),
-    );
+    duplicates.value =
+      duplicates.value?.filter(
+        (d) => !(d.keep.uuid === keepUuid && d.remove.uuid === removeUuid),
+      ) ?? null;
     // Refresh data
     loadMemoryData();
   } catch (e) {
@@ -439,7 +444,7 @@ async function loadMemoryData() {
   try {
     await memoryStore.load();
   } catch (e) {
-    loadError.value = (e as Error).message;
+    loadError.value = translateApiUserMessage((e as Error).message, t);
   }
 }
 
@@ -463,16 +468,18 @@ async function deleteUserMemory() {
   }
 }
 
-// Pending deletions for undo functionality
-interface PendingDeletion {
-  type: 'edge' | 'node';
-  uuid: string;
+/** How long a removed fact or entity can be brought back. */
+const UNDO_MS = 5000;
+
+// Removed on screen, not yet on the server. The store keeps them too, so one whose
+// undo was open when the page closed is still deleted.
+interface PendingDeletion extends MemoryDeletion {
   item: Edge | Node;
   index: number;
   timeoutId: ReturnType<typeof setTimeout>;
   toastId: string | number;
 }
-const pendingDeletions = ref<Map<string, PendingDeletion>>(new Map());
+const pendingDeletions = new Map<string, PendingDeletion>();
 
 // Create undo toast content component
 function createUndoToast(message: string, onUndo: () => void) {
@@ -492,135 +499,69 @@ function createUndoToast(message: string, onUndo: () => void) {
   ]);
 }
 
-// Delete a single edge (fact) with undo
-const deletingEdge = ref<string | null>(null);
+function deleteEdge(uuid: string | null) {
+  if (editingEdgeUuid.value === uuid) cancelEditEdge();
+  removeWithUndo('edge', uuid, t('memory.toastFactRemoved'));
+}
 
-function deleteEdge(edgeUuid: string | null) {
-  if (!edgeUuid || !userId.value) return;
+function deleteNode(uuid: string | null) {
+  if (editingNodeUuid.value === uuid) cancelEditNode();
+  removeWithUndo('node', uuid, t('memory.toastEntityRemoved'));
+}
 
-  // Cancel any ongoing edit
-  if (editingEdgeUuid.value === edgeUuid) cancelEditEdge();
-
-  const index = edges.value.findIndex((e) => e.uuid === edgeUuid);
+function removeWithUndo(kind: 'edge' | 'node', uuid: string | null, message: string) {
+  if (!uuid || !userId.value) return;
+  const list: (Edge | Node)[] = kind === 'edge' ? edges.value : nodes.value;
+  const index = list.findIndex((x) => x.uuid === uuid);
   if (index === -1) return;
+  const item = list.splice(index, 1)[0]!;
 
-  const edge = edges.value[index]!;
-  edges.value.splice(index, 1);
-
-  const timeoutId = setTimeout(() => {
-    performEdgeDeletion(edgeUuid);
-  }, 5000);
-
-  const toastId = toast(
-    createUndoToast(t('memory.toastFactRemoved'), () => undoDeletion(edgeUuid)),
-    {
-      type: TYPE.INFO,
-      timeout: 5000,
-      closeOnClick: false,
-      pauseOnHover: true,
-      icon: false,
-    },
-  );
-
-  pendingDeletions.value.set(edgeUuid, {
-    type: 'edge',
-    uuid: edgeUuid,
-    item: edge,
+  const deletion: MemoryDeletion = { owner: userId.value, kind, uuid };
+  memoryStore.queueDeletion(deletion);
+  pendingDeletions.set(uuid, {
+    ...deletion,
+    item,
     index,
-    timeoutId,
-    toastId,
+    timeoutId: setTimeout(() => void performDeletion(uuid), UNDO_MS),
+    toastId: toast(
+      createUndoToast(message, () => undoDeletion(uuid)),
+      { type: TYPE.INFO, timeout: UNDO_MS, closeOnClick: false, pauseOnHover: true, icon: false },
+    ),
   });
+}
+
+function takePending(uuid: string): PendingDeletion | undefined {
+  const pending = pendingDeletions.get(uuid);
+  if (!pending) return undefined;
+  clearTimeout(pending.timeoutId);
+  toast.dismiss(pending.toastId);
+  pendingDeletions.delete(uuid);
+  return pending;
+}
+
+/** Back where it was, unless another kwami's memory is on screen by now. */
+function putBack({ owner, kind, item, index }: PendingDeletion) {
+  if (owner !== userId.value) return;
+  const list: (Edge | Node)[] = kind === 'edge' ? edges.value : nodes.value;
+  list.splice(Math.min(index, list.length), 0, item);
 }
 
 function undoDeletion(uuid: string) {
-  const pending = pendingDeletions.value.get(uuid);
+  const pending = takePending(uuid);
   if (!pending) return;
-
-  clearTimeout(pending.timeoutId);
-  toast.dismiss(pending.toastId);
-
-  if (pending.type === 'edge') {
-    const insertIndex = Math.min(pending.index, edges.value.length);
-    edges.value.splice(insertIndex, 0, pending.item as Edge);
-  } else {
-    const insertIndex = Math.min(pending.index, nodes.value.length);
-    nodes.value.splice(insertIndex, 0, pending.item as Node);
-  }
-
-  pendingDeletions.value.delete(uuid);
+  memoryStore.cancelDeletion(uuid);
+  putBack(pending);
   toast.success(t('memory.toastRestored'), { timeout: 2000 });
 }
 
-async function performEdgeDeletion(edgeUuid: string) {
-  const pending = pendingDeletions.value.get(edgeUuid);
-  if (!pending) return;
-
-  const savedPending = { ...pending };
-  pendingDeletions.value.delete(edgeUuid);
-
+async function performDeletion(uuid: string) {
+  const pending = takePending(uuid);
+  // Signed out meanwhile: it stays queued in the store until they are back.
+  if (!pending || !userId.value) return;
   try {
-    await memoryStore.deleteEdge(edgeUuid);
+    await memoryStore.commitDeletion({ owner: pending.owner, kind: pending.kind, uuid });
   } catch (e) {
-    const insertIndex = Math.min(savedPending.index, edges.value.length);
-    edges.value.splice(insertIndex, 0, savedPending.item as Edge);
-    toast.error(
-      t('memory.toastDeleteFailed', { message: translateApiUserMessage((e as Error).message, t) }),
-    );
-  }
-}
-
-// Delete a single node (entity) with undo
-const deletingNode = ref<string | null>(null);
-
-function deleteNode(nodeUuid: string | null) {
-  if (!nodeUuid || !userId.value) return;
-
-  // Cancel any ongoing edit
-  if (editingNodeUuid.value === nodeUuid) cancelEditNode();
-
-  const index = nodes.value.findIndex((n) => n.uuid === nodeUuid);
-  if (index === -1) return;
-
-  const node = nodes.value[index]!;
-  nodes.value.splice(index, 1);
-
-  const timeoutId = setTimeout(() => {
-    performNodeDeletion(nodeUuid);
-  }, 5000);
-
-  const toastId = toast(
-    createUndoToast(t('memory.toastEntityRemoved'), () => undoDeletion(nodeUuid)),
-    {
-      type: TYPE.INFO,
-      timeout: 5000,
-      closeOnClick: false,
-      pauseOnHover: true,
-      icon: false,
-    },
-  );
-
-  pendingDeletions.value.set(nodeUuid, {
-    type: 'node',
-    uuid: nodeUuid,
-    item: node,
-    index,
-    timeoutId,
-    toastId,
-  });
-}
-
-async function performNodeDeletion(nodeUuid: string) {
-  const pending = pendingDeletions.value.get(nodeUuid);
-  if (!pending) return;
-
-  const savedPending = { ...pending };
-  pendingDeletions.value.delete(nodeUuid);
-
-  try {
-    await memoryStore.deleteNode(nodeUuid);
-  } catch (e) {
-    const insertIndex = Math.min(savedPending.index, nodes.value.length);
-    nodes.value.splice(insertIndex, 0, savedPending.item as Node);
+    putBack(pending);
     toast.error(
       t('memory.toastDeleteFailed', { message: translateApiUserMessage((e as Error).message, t) }),
     );
@@ -632,6 +573,8 @@ watch(
   () => userId.value,
   (newId, oldId) => {
     if (newId && newId !== oldId) {
+      // Nobody can undo what is no longer on screen.
+      for (const uuid of [...pendingDeletions.keys()]) void performDeletion(uuid);
       loadMemoryData();
     }
   },
@@ -787,17 +730,9 @@ onMounted(() => {
                   <button
                     class="action-btn delete-btn"
                     @click="deleteEdge(edge.uuid)"
-                    :disabled="deletingEdge === edge.uuid"
                     :title="t('memory.deleteFactTitle')"
                   >
-                    <iconify-icon
-                      :icon="
-                        deletingEdge === edge.uuid
-                          ? 'ph:spinner-gap-duotone'
-                          : 'ph:trash-simple-duotone'
-                      "
-                      :class="{ spin: deletingEdge === edge.uuid }"
-                    ></iconify-icon>
+                    <iconify-icon icon="ph:trash-simple-duotone"></iconify-icon>
                   </button>
                 </div>
               </div>
@@ -897,17 +832,9 @@ onMounted(() => {
                   <button
                     class="action-btn delete-btn"
                     @click="deleteNode(node.uuid)"
-                    :disabled="deletingNode === node.uuid"
                     :title="t('memory.deleteEntityTitle')"
                   >
-                    <iconify-icon
-                      :icon="
-                        deletingNode === node.uuid
-                          ? 'ph:spinner-gap-duotone'
-                          : 'ph:trash-simple-duotone'
-                      "
-                      :class="{ spin: deletingNode === node.uuid }"
-                    ></iconify-icon>
+                    <iconify-icon icon="ph:trash-simple-duotone"></iconify-icon>
                   </button>
                 </div>
               </div>
@@ -948,7 +875,11 @@ onMounted(() => {
                       class="edit-label-chip"
                     >
                       {{ label }}
-                      <button class="chip-remove" @click="removeEditLabel(li)">
+                      <button
+                        class="chip-remove"
+                        :aria-label="t('memory.removeLabel', { label })"
+                        @click="removeEditLabel(li)"
+                      >
                         <iconify-icon icon="ph:x-bold"></iconify-icon>
                       </button>
                     </span>
@@ -1138,11 +1069,11 @@ onMounted(() => {
           <div v-if="duplicatesLoading" class="loading-state small">
             <iconify-icon icon="ph:spinner-gap-duotone" class="spin"></iconify-icon>
           </div>
-          <div v-else-if="duplicates.length === 0 && !duplicatesLoading" class="empty-state small">
+          <div v-else-if="duplicates?.length === 0" class="empty-state small">
             <iconify-icon icon="ph:check-circle-duotone"></iconify-icon>
             {{ t('memoryOps.noDuplicates') }}
           </div>
-          <div v-else class="duplicates-list">
+          <div v-else-if="duplicates" class="duplicates-list">
             <div
               v-for="dup in duplicates"
               :key="`${dup.keep.uuid}-${dup.remove.uuid}`"
@@ -1727,7 +1658,10 @@ body.compact-mode .stat-label {
   color: inherit;
   cursor: pointer;
   padding: 0;
-  display: flex;
+  display: grid;
+  place-items: center;
+  min-width: 16px;
+  min-height: 16px;
   opacity: 0.7;
 }
 .chip-remove:hover {

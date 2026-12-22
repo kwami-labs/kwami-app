@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import { mountWithPinia } from '../helpers/mount';
 import { i18n, setLocale } from '../../src/i18n';
-import { api } from '../../src/lib/apiClient';
+import { ApiError, api } from '../../src/lib/apiClient';
 import { resetSiteAccess, useSiteAccess } from '../../src/composables/useSiteAccess';
 import AccessPanel from '../../src/components/panels/settings/access/AccessPanel.vue';
 import AccessLevelPicker from '../../src/components/panels/settings/access/AccessLevelPicker.vue';
@@ -130,6 +130,19 @@ describe('adding', () => {
     await flushPromises();
     expect(toast.success).toHaveBeenCalledWith('github.com pasa a Navegar.');
     expect(wrapper.findAll('.site')).toHaveLength(1);
+  });
+
+  it('says a full list is full, not "try again"', async () => {
+    vi.spyOn(api, 'get').mockResolvedValue({ ...ONE, sites: [] } as never);
+    vi.spyOn(api, 'put').mockRejectedValue(
+      new ApiError({ message: 'full', status: 409, code: 'http', method: 'PUT', url: '/' }),
+    );
+    const wrapper = mountWithPinia(AccessPanel, global);
+    await flushPromises();
+    await wrapper.find('.address input').setValue('wikipedia.org');
+    await wrapper.find('form.add').trigger('submit');
+    await flushPromises();
+    expect(toast.error).toHaveBeenCalledWith(t('siteAccess.listFull'));
   });
 
   it('keeps what was typed when saving fails', async () => {

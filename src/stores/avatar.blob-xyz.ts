@@ -12,7 +12,6 @@
 
 import { defineStore } from 'pinia';
 import { reactive } from 'vue';
-import { randomInRange } from '@/utils/color';
 import { randomizeBlobState } from 'kwami';
 
 // =====================================================
@@ -428,88 +427,6 @@ export const useBlobXyzStore = defineStore('blob-xyz', () => {
   }
 
   // =====================================================
-  // SYNC FROM EXTERNAL (Kwami instance)
-  // =====================================================
-
-  function syncFromKwami(blob: {
-    getColors: () => { x: string; y: string; z: string };
-    getSpikes: () => { x: number; y: number; z: number };
-    getAmplitude: () => { x: number; y: number; z: number };
-    getTime: () => { x: number; y: number; z: number };
-    getRotation: () => { x: number; y: number; z: number };
-    getScale: () => number;
-    getOpacity: () => number;
-    getShininess: () => number;
-    lightIntensity: number;
-    getWireframe: () => boolean;
-    getCurrentSkinType: () => string;
-    getCursorFollowEnabled: () => boolean;
-    getCursorFollowSensitivity: () => number;
-    audioEffects?: {
-      enabled?: boolean;
-      reactivity?: number;
-      sensitivity?: number;
-      breathing?: number;
-      responseSpeed?: number;
-      transientBoost?: number;
-      bassSpike?: number;
-      midSpike?: number;
-      highSpike?: number;
-      spikeDensity?: number;
-      rotateWhilePlaying?: boolean;
-    };
-  }) {
-    // Sync skin
-    const colors = blob.getColors();
-    skin.colors.x = colors.x;
-    skin.colors.y = colors.y;
-    skin.colors.z = colors.z;
-    skin.type = blob.getCurrentSkinType() as SkinType;
-    skin.opacity = blob.getOpacity();
-    skin.shininess = blob.getShininess();
-    skin.lightIntensity = blob.lightIntensity;
-    skin.wireframe = blob.getWireframe();
-    cursorTouch.cursorFollow.enabled = blob.getCursorFollowEnabled();
-    cursorTouch.cursorFollow.sensitivity = blob.getCursorFollowSensitivity();
-
-    // Sync shape
-    shape.scale = blob.getScale();
-    const spikes = blob.getSpikes();
-    shape.spikes.x = spikes.x;
-    shape.spikes.y = spikes.y;
-    shape.spikes.z = spikes.z;
-    const amplitude = blob.getAmplitude();
-    shape.amplitude.x = amplitude.x;
-    shape.amplitude.y = amplitude.y;
-    shape.amplitude.z = amplitude.z;
-
-    // Sync animation
-    const time = blob.getTime();
-    animation.time.x = time.x;
-    animation.time.y = time.y;
-    animation.time.z = time.z;
-    const rotation = blob.getRotation();
-    animation.rotation.x = rotation.x;
-    animation.rotation.y = rotation.y;
-    animation.rotation.z = rotation.z;
-
-    // Sync audio (use nullish coalescing for optional values)
-    if (blob.audioEffects) {
-      audio.enabled = blob.audioEffects.enabled ?? audio.enabled;
-      audio.reactivity = blob.audioEffects.reactivity ?? audio.reactivity;
-      audio.sensitivity = blob.audioEffects.sensitivity ?? audio.sensitivity;
-      animation.breathing = blob.audioEffects.breathing ?? animation.breathing;
-      audio.responseSpeed = blob.audioEffects.responseSpeed ?? audio.responseSpeed;
-      audio.transientBoost = blob.audioEffects.transientBoost ?? audio.transientBoost;
-      audio.spikeDensity = blob.audioEffects.spikeDensity ?? audio.spikeDensity;
-      audio.rotateWhilePlaying = blob.audioEffects.rotateWhilePlaying ?? audio.rotateWhilePlaying;
-      audio.frequencySpikes.bass = blob.audioEffects.bassSpike ?? audio.frequencySpikes.bass;
-      audio.frequencySpikes.mid = blob.audioEffects.midSpike ?? audio.frequencySpikes.mid;
-      audio.frequencySpikes.high = blob.audioEffects.highSpike ?? audio.frequencySpikes.high;
-    }
-  }
-
-  // =====================================================
   // EXPORT STATE (for presets)
   // =====================================================
 
@@ -560,28 +477,6 @@ export const useBlobXyzStore = defineStore('blob-xyz', () => {
     if (state.audio) deepMerge(audio, state.audio);
   }
 
-  const INTERACTION_ACTIONS: InteractionAction[] = [
-    'none',
-    'toggleListening',
-    'startListening',
-    'stopListening',
-    'randomize',
-    'switchRenderer',
-    'cycleState',
-    'pulse',
-    'moveToClick',
-  ];
-
-  const CURSOR_STYLES: CursorStyle[] = ['pointer', 'grab', 'crosshair', 'default'];
-
-  function pickAction(): InteractionAction {
-    return INTERACTION_ACTIONS[Math.floor(Math.random() * INTERACTION_ACTIONS.length)]!;
-  }
-
-  function pickCursor(): CursorStyle {
-    return CURSOR_STYLES[Math.floor(Math.random() * CURSOR_STYLES.length)]!;
-  }
-
   function randomizeAll() {
     randomizeBlobState({
       skin,
@@ -591,20 +486,8 @@ export const useBlobXyzStore = defineStore('blob-xyz', () => {
       audio,
     });
 
-    clickEvents.click = { enabled: Math.random() > 0.2, action: pickAction() };
-    clickEvents.doubleClick = { enabled: Math.random() > 0.2, action: pickAction() };
-    clickEvents.rightClick = { enabled: Math.random() > 0.2, action: pickAction() };
-    clickEvents.doubleRightClick = { enabled: Math.random() > 0.2, action: pickAction() };
-
-    cursorTouch.hover = {
-      enabled: Math.random() > 0.15,
-      highlightOnHover: Math.random() > 0.5,
-      cursorStyle: pickCursor(),
-    };
-    cursorTouch.drag = {
-      enabled: Math.random() > 0.15,
-      sensitivity: randomInRange(0.1, 3, 0.1),
-    };
+    // What a click on the avatar does is the user's, not the dice's: it holds the
+    // conversation's double-click.
   }
 
   return {
@@ -640,9 +523,6 @@ export const useBlobXyzStore = defineStore('blob-xyz', () => {
     setTime,
     setRotation,
     setPosition,
-
-    // Sync
-    syncFromKwami,
 
     // Import/Export
     exportState,

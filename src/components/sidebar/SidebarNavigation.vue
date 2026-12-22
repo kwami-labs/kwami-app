@@ -196,10 +196,15 @@ let accessPoll: ReturnType<typeof setInterval> | undefined;
 onMounted(() => {
   void siteAccess.load();
   accessPoll = setInterval(() => {
-    if (document.visibilityState === 'visible') void siteAccess.load();
+    if (document.visibilityState !== 'visible') return;
+    void siteAccess.load();
+    if (phoneStatusFailed) void refreshPhoneActivationStatus();
   }, ACCESS_BADGE_POLL_MS);
 });
 onUnmounted(() => clearInterval(accessPoll));
+
+/** A failed check says nothing about the number: what was known stays, and the poll asks again. */
+let phoneStatusFailed = false;
 
 async function refreshPhoneActivationStatus() {
   const kwamiId = workspaceStore.activeWorkspaceId;
@@ -210,8 +215,9 @@ async function refreshPhoneActivationStatus() {
       kwamiId,
       data.channels.some((channel) => channel.kind === 'voice_phone'),
     );
+    phoneStatusFailed = false;
   } catch {
-    communicationsStore.setKwamiPhoneActivated(kwamiId, false);
+    phoneStatusFailed = true;
   }
 }
 

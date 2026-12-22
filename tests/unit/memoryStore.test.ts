@@ -268,7 +268,7 @@ describe('conversations', () => {
     release({ messages: [{ uuid: 'm-1' }], total: 1 });
     await pending;
 
-    expect(store.transcripts['t-1']!.messages).toEqual([]);
+    expect(store.transcripts['t-1']).toBeUndefined();
   });
 });
 
@@ -313,5 +313,67 @@ describe('status', () => {
     expect(store.sessions).toEqual([]);
     expect(store.edges).toEqual([]);
     expect(store.sessionsSupported).toBe(true);
+  });
+});
+
+describe('another kwami, or the page closed', () => {
+  const pair = { score: 90, keep: { uuid: 'n-0' }, remove: { uuid: 'n-1' } };
+
+  it('drops everything of the last kwami, what a scan found included', async () => {
+    serve({ ...pagedGraph(2, 2), '/duplicates': () => ({ duplicates: [pair] }) });
+    const store = useMemoryStore();
+    await store.load();
+    await store.loadDuplicates();
+    expect(store.duplicates).toHaveLength(1);
+
+    useWorkspaceStore().activeWorkspaceId = 'kwami-2';
+
+    expect(store.duplicates).toBeNull();
+    expect(store.edges).toEqual([]);
+    expect(store.nodes).toEqual([]);
+  });
+
+  it('a scan that lands after the switch is not shown', async () => {
+    let answer!: (value: unknown) => void;
+    api.get.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const store = useMemoryStore();
+    const scan = store.loadDuplicates();
+    useWorkspaceStore().activeWorkspaceId = 'kwami-2';
+    answer({ duplicates: [pair] });
+    await scan;
+    expect(store.duplicates).toBeNull();
+  });
+
+  it('knows "none" only after a scan that answered', async () => {
+    serve({ '/duplicates': () => new Error('zep down') });
+    const store = useMemoryStore();
+    expect(store.duplicates).toBeNull();
+    await expect(store.loadDuplicates()).rejects.toThrow('zep down');
+    expect(store.duplicates).toBeNull();
+    serve({ '/duplicates': () => ({ duplicates: [] }) });
+    await store.loadDuplicates();
+    expect(store.duplicates).toEqual([]);
+  });
+
+  it('finishes a deletion the last page left behind, and does not list it', async () => {
+    const owner = BASE.replace('/memory/', '');
+    localStorage.setItem(
+      'kwami.memory.deletions',
+      JSON.stringify([
+        { owner, kind: 'edge', uuid: 'e-0' },
+        { owner: 'kwami_user-1_other', kind: 'node', uuid: 'n-9' },
+      ]),
+    );
+    api.del.mockReset().mockResolvedValue(undefined);
+    serve(pagedGraph(2, 0));
+    const store = useMemoryStore();
+    await store.load();
+
+    expect(api.del.mock.calls.map(([path]) => path)).toEqual([`${BASE}/edge/e-0`]);
+    expect(store.edges.map((e) => e.uuid)).toEqual(['e-1']);
+    // The other kwami's waits for that kwami.
+    expect(JSON.parse(localStorage.getItem('kwami.memory.deletions')!)).toEqual([
+      { owner: 'kwami_user-1_other', kind: 'node', uuid: 'n-9' },
+    ]);
   });
 });

@@ -35,6 +35,7 @@ const formError = ref<McpServerState['error'] | null>(null);
 const openTools = ref<string | null>(null);
 const pendingRemoval = ref<string | null>(null);
 const keyDrafts = ref<Record<string, string>>({});
+const keyRemembered = ref<Record<string, boolean>>({});
 
 const takenNames = computed(() => new Set(userTools.mcpServers.map((s) => s.name)));
 const issues = computed(() =>
@@ -83,7 +84,8 @@ function reconnect(server: SavedMcpServer) {
 
 async function useKey(server: SavedMcpServer) {
   const key = (keyDrafts.value[server.name] ?? '').trim();
-  setMcpKey(server.url, key, isMcpKeyRemembered(server.url));
+  const remember = keyRemembered.value[server.name] ?? isMcpKeyRemembered(server.url);
+  setMcpKey(server.url, key, remember);
   keyDrafts.value[server.name] = '';
   await connect(server);
 }
@@ -195,6 +197,10 @@ function isEnabled(server: SavedMcpServer, tool: string) {
           <BaseButton size="sm" @click="useKey(server)">{{
             t('toolsPanel.mcp.setKey')
           }}</BaseButton>
+          <label class="remember">
+            <input v-model="keyRemembered[server.name]" type="checkbox" />
+            {{ t('toolsPanel.mcp.remember') }}
+          </label>
         </div>
 
         <template
@@ -452,6 +458,7 @@ function isEnabled(server: SavedMcpServer, tool: string) {
 }
 .key-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 .link {

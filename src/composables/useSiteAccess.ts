@@ -16,6 +16,7 @@
  */
 import { computed, ref } from 'vue';
 import { api } from '@/lib/apiClient';
+import { useAuthStore } from '@/stores/auth';
 import {
   DEFAULT_SITE_ACCESS,
   isSiteAccessLevel,
@@ -62,6 +63,8 @@ const unavailable = ref(false);
 const stale = ref(false);
 /** Bumped by every change, so a refresh that began before one is not trusted. */
 let changes = 0;
+/** Whose list this is. It lives as long as the page, and so outlives a sign-out. */
+let owner: string | null = null;
 /** The newest request for each site's level, so only the newest one may put it back. */
 const latest = new Map<string, number>();
 
@@ -78,11 +81,16 @@ function upsert(rule: SiteRule): void {
 }
 
 async function load(): Promise<void> {
+  const user = useAuthStore().userId;
+  if (user !== owner) {
+    resetSiteAccess();
+    owner = user;
+  }
   const started = changes;
   loading.value = true;
   try {
     const body = await api.get<AccessResponse>('/access');
-    if (started !== changes) return;
+    if (started !== changes || user !== owner) return;
     defaultLevel.value = isSiteAccessLevel(body.default) ? body.default : DEFAULT_SITE_ACCESS;
     sites.value = clean(body.sites).sort(byPattern);
     pending.value = clean(body.pending);
@@ -90,6 +98,7 @@ async function load(): Promise<void> {
     stale.value = false;
     loaded.value = true;
   } catch {
+    if (user !== owner) return;
     // Never read: an API without this route (an older deployment) shows the panel as
     // off rather than as an empty list that would claim every site is open. Read
     // before: a network blink keeps the list on screen.
@@ -186,7 +195,7 @@ export function useSiteAccess() {
   };
 }
 
-/** Back to nothing loaded. For tests, and for signing out. */
+/** Back to nothing loaded. For tests, and for another person signing in. */
 export function resetSiteAccess(): void {
   defaultLevel.value = DEFAULT_SITE_ACCESS;
   sites.value = [];

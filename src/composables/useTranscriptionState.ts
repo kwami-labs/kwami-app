@@ -1,4 +1,6 @@
-import { ref, reactive, computed } from 'vue';
+import { ref, reactive, computed, effectScope, watch } from 'vue';
+import { useKwami } from '@/composables/useKwami';
+import { useAuthStore } from '@/stores/auth';
 
 export interface TranscriptionMessage {
   role: 'user' | 'assistant' | 'system';
@@ -14,8 +16,6 @@ export interface TranscriptionSessionRecord {
 }
 
 const STORAGE_KEY = 'kwami.transcription.v1';
-/** So session chips work after refresh (before next connect). */
-const LAST_KWAMI_KEY = 'kwami.transcription.lastKwamiKey';
 
 type PersistedStore = {
   version: number;
@@ -34,28 +34,16 @@ function loadStore(): PersistedStore {
   }
 }
 
+/** localStorage is not reactive: the session list reads this to know it changed. */
+const storeRevision = ref(0);
+
 function saveStore(store: PersistedStore): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
   } catch {
     /* quota / private mode */
   }
-}
-
-function readLastKwamiKey(): string {
-  try {
-    return localStorage.getItem(LAST_KWAMI_KEY) ?? '';
-  } catch {
-    return '';
-  }
-}
-
-function writeLastKwamiKey(key: string): void {
-  try {
-    localStorage.setItem(LAST_KWAMI_KEY, key);
-  } catch {
-    /* ignore */
-  }
+  storeRevision.value++;
 }
 
 function sessionTitle(createdAt: number): string {
@@ -71,7 +59,10 @@ function sessionTitle(createdAt: number): string {
 const liveMessages = ref<TranscriptionMessage[]>([]);
 const interimTranscript = ref<string | null>(null);
 const isConnected = ref(false);
+/** Whose live session this is. It stays put if another kwami is picked mid-call. */
 const currentKwamiKey = ref<string>('');
+/** Whose past sessions are listed: always the active kwami's. */
+const activeKwamiKey = ref<string>('');
 const liveSessionId = ref<string | null>(null);
 const viewingHistoryId = ref<string | null>(null);
 const historySnapshot = ref<TranscriptionMessage[]>([]);
@@ -87,7 +78,8 @@ const messages = computed(() =>
 );
 
 const sessionsForKwami = computed((): TranscriptionSessionRecord[] => {
-  const k = currentKwamiKey.value;
+  const k = activeKwamiKey.value;
+  void storeRevision.value;
   if (!k) return [];
   const store = loadStore();
   return [...(store.byKwami[k] ?? [])].sort((a, b) => b.createdAt - a.createdAt);
@@ -130,7 +122,6 @@ function ensureLiveSessionInStore(): void {
 
 function beginNewLiveSession(kwamiKey: string): void {
   currentKwamiKey.value = kwamiKey;
-  writeLastKwamiKey(kwamiKey);
   viewingHistoryId.value = null;
   historySnapshot.value = [];
   liveSessionId.value = crypto.randomUUID();
@@ -159,15 +150,34 @@ function finalizeLiveSession(): void {
   }
 }
 
-function findSessionAnywhere(
-  sessionId: string,
-): { kwamiKey: string; rec: TranscriptionSessionRecord } | null {
+/** Drops the conversation on screen, without touching what is stored. */
+function forgetLiveSession(): void {
+  liveSessionId.value = null;
+  liveMessages.value = [];
+  interimTranscript.value = null;
+}
+
+function showKwami(kwamiKey: string): void {
+  activeKwamiKey.value = kwamiKey;
+  returnToLiveView();
+  // The last call was another kwami's. One still going stays: it is what is being said now.
+  if (!isConnected.value && currentKwamiKey.value !== kwamiKey) forgetLiveSession();
+}
+
+/**
+ * What was said is kept only in this browser, so it leaves with the person who said it: on
+ * sign-out, and at the next sign-in for anyone else's that was left behind.
+ */
+function keepOnlyUser(userId: string | null): void {
   const store = loadStore();
-  for (const [kwamiKey, sessions] of Object.entries(store.byKwami)) {
-    const rec = sessions.find((s) => s.id === sessionId);
-    if (rec) return { kwamiKey, rec };
+  for (const k of Object.keys(store.byKwami)) {
+    if (!userId || !k.startsWith(`kwami_${userId}`)) delete store.byKwami[k];
   }
-  return null;
+  saveStore(store);
+  if (!userId) {
+    returnToLiveView();
+    forgetLiveSession();
+  }
 }
 
 let listenersAttached = false;
@@ -234,19 +244,8 @@ function clearMessages(): void {
 }
 
 function openHistorySession(sessionId: string): void {
-  const k = currentKwamiKey.value;
-  let rec: TranscriptionSessionRecord | undefined;
-
-  if (k) {
-    rec = (loadStore().byKwami[k] ?? []).find((s) => s.id === sessionId);
-  }
-  if (!rec) {
-    const found = findSessionAnywhere(sessionId);
-    if (!found) return;
-    rec = found.rec;
-    currentKwamiKey.value = found.kwamiKey;
-    writeLastKwamiKey(found.kwamiKey);
-  }
+  const rec = sessionsForKwami.value.find((s) => s.id === sessionId);
+  if (!rec) return;
 
   let rows = rec.messages.map((m) => ({ ...m }));
   // Stored copy may be empty until first message; live buffer may have newer lines.
@@ -272,6 +271,8 @@ function deleteHistorySession(sessionId: string): void {
   if (viewingHistoryId.value === sessionId) {
     returnToLiveView();
   }
+  // Just ended and still on screen: deleting it takes it from there too.
+  if (liveSessionId.value === sessionId) forgetLiveSession();
 }
 
 // Global event listeners — attach once, never detach
@@ -279,11 +280,20 @@ function attachGlobalListeners() {
   if (listenersAttached) return;
   listenersAttached = true;
 
-  // Restore kwami scope so history chips load before the next connect (e.g. after refresh).
-  const last = readLastKwamiKey();
-  if (last && !currentKwamiKey.value) {
-    currentKwamiKey.value = last;
-  }
+  // Detached: whichever component calls first must not take these down when it unmounts.
+  effectScope(true).run(() => {
+    const authStore = useAuthStore();
+    const { memoryUserId } = useKwami();
+    watch(memoryUserId, showKwami, { immediate: true });
+    watch(
+      () => authStore.userId,
+      (userId, previous) => {
+        // At boot nobody is signed in yet: that is not a sign-out.
+        if (userId || previous) keepOnlyUser(userId ?? null);
+      },
+      { immediate: true },
+    );
+  });
 
   window.addEventListener('kwami:message', (e: Event) => {
     const detail = (e as CustomEvent).detail as { role: string; content: string };
@@ -305,9 +315,7 @@ function attachGlobalListeners() {
 
   window.addEventListener('kwami:connectFailed', () => {
     finalizeLiveSession();
-    liveSessionId.value = null;
-    liveMessages.value = [];
-    interimTranscript.value = null;
+    forgetLiveSession();
   });
 
   window.addEventListener('kwami:disconnected', () => {

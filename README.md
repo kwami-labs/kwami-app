@@ -217,7 +217,7 @@ Cloudflare Workers, assets-only, no migrations. Channel Workers match the promot
 | Branch | App | API (`VITE_API_URL`) | Worker | GitHub Environment |
 |---|---|---|---|---|
 | `main` | `https://kwami.io` | `https://api.kwami.io` | `kwami-app` | `production` |
-| `dev` | `https://dev.kwami.io` | `https://api.dev.kwami.io` | `kwami-app-dev` | `dev` |
+| `dev` | `https://dev.kwami.io` | `https://kwami-lk-api-dev.nexow.workers.dev` | `kwami-app-dev` | `dev` |
 
 `VITE_*` is baked at build time. `VITE_API_URL` is set in `cd.yml`. The other values come from the GitHub Environment.
 
@@ -250,7 +250,7 @@ Create GitHub Environments named `production` and `dev` (Settings → Environmen
 | variable | `VITE_SUPABASE_URL` | Supabase project URL |
 | variable | `VITE_AUTH_PROVIDERS` | Comma-separated provider list |
 
-`VITE_API_URL` is not an Environment variable. `cd.yml` bakes `https://api.kwami.io` for `main` and `https://api.dev.kwami.io` for `dev`.
+`VITE_API_URL` is not an Environment variable. `cd.yml` bakes `https://api.kwami.io` for `main` and `https://kwami-lk-api-dev.nexow.workers.dev` for `dev`.
 
 After the Worker exists, Terraform in [`infra/terraform`](infra/terraform) attaches `kwami.io` (production) or `dev.kwami.io` (development).
 
