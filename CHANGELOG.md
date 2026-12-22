@@ -4,6 +4,19 @@ All notable changes to this client are documented here. This file is generated f
 
 `v0.1.0` is a baseline tag placed at the commit that introduced this automation. Everything before it lives in the git log rather than here: it shipped before there was a release line to put it on.
 
+## [0.1.19](https://github.com/kwami-labs/kwami-app/compare/v0.1.18...v0.1.19) (2026-12-22)
+
+
+### Bug Fixes
+
+* **auth:** calm the login screen ([#125](https://github.com/kwami-labs/kwami-app/issues/125)) ([d7b8610](https://github.com/kwami-labs/kwami-app/commit/d7b8610b2ec84438b6bbfae27e1197fe43a3057f))
+* **deps:** bump vue-i18n to 11.4.25 for its sanitizer advisories ([#121](https://github.com/kwami-labs/kwami-app/issues/121)) ([a20033a](https://github.com/kwami-labs/kwami-app/commit/a20033ab0b712a4f61fd5712f240355965844674)), closes [#117](https://github.com/kwami-labs/kwami-app/issues/117)
+
+
+### Features
+
+* **connections:** connect everyday apps and make every config panel work ([#122](https://github.com/kwami-labs/kwami-app/issues/122)) ([253ca9d](https://github.com/kwami-labs/kwami-app/commit/253ca9dd792e9ab88fb46a48a7dd049d585a50c1))
+
 ## [0.1.18](https://github.com/kwami-labs/kwami-app/compare/v0.1.17...v0.1.18) (2026-12-04)
 
 
