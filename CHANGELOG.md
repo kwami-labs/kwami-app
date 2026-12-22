@@ -4,6 +4,14 @@ All notable changes to this client are documented here. This file is generated f
 
 `v0.1.0` is a baseline tag placed at the commit that introduced this automation. Everything before it lives in the git log rather than here: it shipped before there was a release line to put it on.
 
+## [0.1.18](https://github.com/kwami-labs/kwami-app/compare/v0.1.17...v0.1.18) (2026-12-04)
+
+
+### Features
+
+* **avatar:** add Eleven, the ElevenLabs orb ([#118](https://github.com/kwami-labs/kwami-app/issues/118)) ([a697fb5](https://github.com/kwami-labs/kwami-app/commit/a697fb5b8511e2bc187174ba65e8f71b83d81fa4))
+* **hud:** keep the screens, windows and documents in the account ([#116](https://github.com/kwami-labs/kwami-app/issues/116)) ([4d9ca51](https://github.com/kwami-labs/kwami-app/commit/4d9ca51fe6cd5ccca30a923c7424394bedde4d67))
+
 ## [0.1.17](https://github.com/kwami-labs/kwami-app/compare/v0.1.16...v0.1.17) (2026-11-21)
 
 
