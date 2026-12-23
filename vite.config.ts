@@ -147,6 +147,11 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // The plugin only sets these two itself when it injects the registration.
+        // Without them a new worker waits for every tab to close, so a reload
+        // keeps showing the old build.
+        skipWaiting: true,
+        clientsClaim: true,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,mp3}'],
         // The 55 tour tracks under `public/audio/tour` are ~380 MB together,
         // and precaching is install-time and all-or-nothing: including them
