@@ -1,4 +1,12 @@
-import { test, expect, gotoApp, stubApi, stubKwamiRuntime, TEST_USER, WELCOME_MS } from './fixtures';
+import {
+  test,
+  expect,
+  gotoApp,
+  stubApi,
+  stubKwamiRuntime,
+  TEST_USER,
+  WELCOME_MS,
+} from './fixtures';
 
 test.describe('unauthenticated', () => {
   test('shows the welcome layer, then the auth page', async ({ signedOut: page }) => {
@@ -11,7 +19,9 @@ test.describe('unauthenticated', () => {
     await expect(page.locator('.welcome-layer')).toBeHidden();
   });
 
-  test('renders the canvas behind the auth overlay and blocks interaction with it', async ({ signedOut: page }) => {
+  test('renders the canvas behind the auth overlay and blocks interaction with it', async ({
+    signedOut: page,
+  }) => {
     await gotoApp(page);
     await expect(page.locator('.title-main')).toBeVisible({ timeout: WELCOME_MS + 5_000 });
 
@@ -86,7 +96,9 @@ test.describe('authenticated', () => {
   test('skips the auth overlay and shows the app chrome', async ({ app: page }) => {
     await gotoApp(page);
 
-    await expect(page.locator('.control-bar-container')).toBeVisible({ timeout: WELCOME_MS + 10_000 });
+    await expect(page.locator('.control-bar-container')).toBeVisible({
+      timeout: WELCOME_MS + 10_000,
+    });
     await expect(page.locator('.title-main')).toHaveCount(0);
     await expect(page.locator('.app-content')).not.toHaveClass(/behind-auth/);
   });
@@ -98,7 +110,9 @@ test.describe('console hygiene', () => {
     page.on('pageerror', (e) => errors.push(e.message));
 
     await gotoApp(page);
-    await expect(page.locator('.control-bar-container')).toBeVisible({ timeout: WELCOME_MS + 10_000 });
+    await expect(page.locator('.control-bar-container')).toBeVisible({
+      timeout: WELCOME_MS + 10_000,
+    });
 
     expect(errors).toEqual([]);
   });
@@ -176,7 +190,11 @@ test.describe('email and password', () => {
     await page.route('**/auth/v1/token**', (route) =>
       route.fulfill({
         status: 400,
-        json: { code: 'invalid_credentials', error_code: 'invalid_credentials', message: 'Invalid login credentials' },
+        json: {
+          code: 'invalid_credentials',
+          error_code: 'invalid_credentials',
+          message: 'Invalid login credentials',
+        },
       }),
     );
 
@@ -229,7 +247,10 @@ test.describe('email and password', () => {
 test.describe('phone number', () => {
   async function openMobileTab(page: import('@playwright/test').Page) {
     await openLoginPanel(page);
-    await page.getByRole('tab', { name: 'Mobile' }).click();
+    const tab = page.getByRole('tab', { name: 'Mobile' });
+    // Playwright calls a transparent tab visible, and a stray global rule made it one.
+    await expect(tab).toHaveCSS('opacity', '1');
+    await tab.click();
     await expect(page.locator('form.phone-auth')).toBeVisible();
   }
 
@@ -312,12 +333,16 @@ test.describe('phantom wallet', () => {
     await expect(page.getByText(/Your wallet address becomes your account/i)).toBeVisible();
   });
 
-  test('opens the download page when the extension is not installed', async ({ signedOut: page }) => {
+  test('opens the download page when the extension is not installed', async ({
+    signedOut: page,
+  }) => {
     // Context-level so it also catches the pop-up, which is a separate Page and
     // would otherwise escape this page's routes and hit the real web store.
-    await page.context().route('https://chromewebstore.google.com/**', (route) =>
-      route.fulfill({ status: 200, contentType: 'text/html', body: '<title>Phantom</title>' }),
-    );
+    await page
+      .context()
+      .route('https://chromewebstore.google.com/**', (route) =>
+        route.fulfill({ status: 200, contentType: 'text/html', body: '<title>Phantom</title>' }),
+      );
 
     await gotoApp(page);
     await openLoginPanel(page);
@@ -341,11 +366,16 @@ test.describe('phantom wallet', () => {
     );
   });
 
-  test('uses the Phantom-namespaced provider over a foreign window.solana', async ({ signedOut: page }) => {
+  test('uses the Phantom-namespaced provider over a foreign window.solana', async ({
+    signedOut: page,
+  }) => {
     // Another Solana wallet claimed window.solana first — the case that made
     // `window.solana.isPhantom` the wrong detector.
     await page.addInitScript(() => {
-      (window as unknown as Record<string, unknown>).solana = { isPhantom: false, connect: () => Promise.resolve({}) };
+      (window as unknown as Record<string, unknown>).solana = {
+        isPhantom: false,
+        connect: () => Promise.resolve({}),
+      };
       (window as unknown as Record<string, unknown>).phantom = {
         solana: {
           isPhantom: true,
@@ -367,7 +397,9 @@ test.describe('phantom wallet', () => {
     await page.getByRole('button', { name: /Connect Phantom with Solana/i }).click();
 
     await expect
-      .poll(() => page.evaluate(() => (window as unknown as Record<string, unknown>).__PHANTOM_SIGNIN__))
+      .poll(() =>
+        page.evaluate(() => (window as unknown as Record<string, unknown>).__PHANTOM_SIGNIN__),
+      )
       .toBe(true);
   });
 });

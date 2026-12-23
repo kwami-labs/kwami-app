@@ -170,6 +170,12 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+/* Outside a section: the body has no side padding, and lays its children in columns. */
+.panel-body > :is(p, [role='alert']) {
+  grid-column: 1 / -1;
+  margin: 0.5rem 20px 0.75rem;
+}
+
 .connections-intro {
   margin: 0 0 0.75rem;
   font-size: 0.8125rem;
