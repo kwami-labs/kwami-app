@@ -247,7 +247,10 @@ test.describe('email and password', () => {
 test.describe('phone number', () => {
   async function openMobileTab(page: import('@playwright/test').Page) {
     await openLoginPanel(page);
-    await page.getByRole('tab', { name: 'Mobile' }).click();
+    const tab = page.getByRole('tab', { name: 'Mobile' });
+    // Playwright calls a transparent tab visible, and a stray global rule made it one.
+    await expect(tab).toHaveCSS('opacity', '1');
+    await tab.click();
     await expect(page.locator('form.phone-auth')).toBeVisible();
   }
 

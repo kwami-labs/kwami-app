@@ -938,7 +938,7 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.tab-btn {
+.hud-tab .tab-btn {
   display: inline-flex;
   padding: 2px;
   border: 0;
@@ -952,7 +952,7 @@
 .hud-tab.active .tab-btn {
   opacity: 1;
 }
-.tab-btn:hover {
+.hud-tab .tab-btn:hover {
   color: var(--hud-text);
 }
 
